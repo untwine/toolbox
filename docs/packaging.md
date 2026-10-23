@@ -319,7 +319,7 @@ The current convention, as of the latest coordinated release:
   ```yaml
   env:
     CONAN_REMOTE_NAME: untwine
-    CONAN_REMOTE_URL: https://packages.untwine-openusd.dev/repository/conan/
+    CONAN_REMOTE_URL: https://conan.cloudsmith.io/untwine/conan/
   ```
 
   ```yaml
