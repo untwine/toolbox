@@ -101,6 +101,14 @@ class ParseTest(TempTest):
         self.assertEqual(library.sections["PYMODULE_CPPFILES"], ("module.cpp",))
         self.assertEqual(upstream.parse_pxr_library(TS).sections["LIBRARIES"], ("vt", "gf", "tf"))
 
+    def test_test_plugins(self):
+        text = TF + ("pxr_build_test_shared_lib(TestTfPlugin\n    INSTALL_PREFIX TfPlugins\n"
+                     "    LIBRARIES\n        tf\n        arch\n    CPPFILES\n        testenv/TestTfPlugin.cpp\n)\n")
+        self.assertEqual(upstream.parse_pxr_library(text).test_plugins,
+                         (upstream.TestPlugin("TestTfPlugin", ("tf", "arch"), ("testenv/TestTfPlugin.cpp",)),))
+        self.assertEqual(upstream.parse_pxr_library(TF).test_plugins, ())
+
+
 @needs_filter_repo
 class FilterTest(TempTest):
     def test_filter_and_import(self):

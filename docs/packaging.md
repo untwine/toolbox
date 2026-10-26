@@ -419,6 +419,35 @@ Keep the macro and extend the `PATH` it computes. Do not delete it in favor of
 the Conan-generated preset environment: that worked in a manual reproduction
 but not in the real automated `ctest --preset conan-release` run.
 
+### Test plugins live in `test/plugins/<Name>/`
+
+Each upstream `pxr_build_test_shared_lib(<Name> ...)` becomes its own CMake
+target in `test/plugins/<Name>/`, added from `test/plugins/CMakeLists.txt`
+(`add_subdirectory(<Name>)`, sorted) and pulled in by `add_subdirectory(plugins)`
+in `test/CMakeLists.txt`:
+
+* `plugin.cpp` (the upstream `testenv/<Name>.cpp` or `<Name>_plugin.cpp`)
+* `plugInfo.json` (the upstream `testenv/<Name>_plugInfo.json`), with
+  `"LibraryPath": "$<TARGET_FILE:<Name>>"` and no `Root`/`ResourcePath`
+* `CMakeLists.txt`:
+
+```cmake
+add_library(<Name> SHARED plugin.cpp)
+target_link_libraries(<Name> PUBLIC <lib> pxr::<dep> ...)
+file(
+    GENERATE
+    OUTPUT "$<TARGET_FILE_DIR:<Name>>/plugInfo_$<CONFIG>.json"
+    INPUT plugInfo.json
+)
+```
+
+Tests reach a plugin through `PXR_PLUGINPATH_NAME` (or a test-specific
+variable) set to `$<TARGET_FILE_DIR:<Name>>/plugInfo_$<CONFIG>.json`, scoped to
+the tests that load it. Do not reproduce upstream's installed
+`<Lib>Plugins/lib/<Name>/Resources/` tree or `@TEST_PLUG_INFO_*@` placeholders.
+`untwine add` generates this layout in `Add minimal release configuration.`,
+and `untwine verify` reports any leftover placeholder (`test-plugin`).
+
 ## Republishing a broken release
 
 Decide by whether *this specific fix* must go out now because the published

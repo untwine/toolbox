@@ -52,6 +52,23 @@ class VerifyTest(TempTest):
         self.mutate("src/pxr/foo/bar.h", "#include <pxr/arch/api.h>", "#include <pxr/usd/stage.h>")
         self.assertNotIn("old-include-path", self.checks())
 
+    def test_test_plugins(self):
+        write(self.world.clone, {"test/TestFooPlugin_plugInfo.json": '{"LibraryPath": "@TEST_PLUG_INFO_LIBRARY_PATH@"}\n'})
+        commit(self.world.clone, {}, "loose plugin")
+        self.assertIn("test-plugin", self.checks())
+        (self.world.clone / "test/TestFooPlugin_plugInfo.json").unlink()
+        write(self.world.clone, {
+            "test/plugins/CMakeLists.txt": "add_subdirectory(TestFooPlugin)\n",
+            "test/plugins/TestFooPlugin/CMakeLists.txt": "add_library(TestFooPlugin SHARED plugin.cpp)\n",
+            "test/plugins/TestFooPlugin/plugInfo.json": '{"LibraryPath": "$<TARGET_FILE:TestFooPlugin>"}\n',
+            "test/plugins/TestFooOther/CMakeLists.txt": "add_library(TestFooOther SHARED plugin.cpp)\n",
+        })
+        commit(self.world.clone, {}, "plugins")
+        found = [f.message for f in verify.run_checks(self.world.clone, self.world.m, self.repo) if f.check == "test-plugin"]
+        self.assertEqual(found, ["test/plugins/CMakeLists.txt does not add_subdirectory(TestFooOther)"])
+        self.mutate("test/plugins/TestFooPlugin/plugInfo.json", "$<TARGET_FILE:TestFooPlugin>", "libTestFooPlugin.so")
+        self.assertIn("test-plugin", self.checks())
+
     def test_root_sources_ci_and_markers(self):
         write(self.world.clone, {
             "stray.cpp": "x\n",

@@ -21,6 +21,7 @@ MONOLITHIC_NS = re.compile(r"\bPXR_NAMESPACE_(OPEN|CLOSE)_SCOPE\b")
 REQUIRES = re.compile(r'self\.requires\("pxr-([a-z]+)/')
 TEST_REQUIRES = re.compile(r'self\.test_requires\("pxr-([a-z]+)/')
 EXACT_PIN = re.compile(r'"pxr-[a-z]+(?:-dev)?==[0-9.]+"')
+PLUG_INFO_PLACEHOLDER = re.compile(r"@(?:TEST_)?PLUG_INFO_[A-Z_]+@")
 UNANCHORED = re.compile(
     r"^(build|develop-eggs|dist|downloads|eggs|\.eggs|lib|lib64|parts|sdist|var|wheels|_skbuild|wheelhouse|env|venv|ENV)/$",
     re.M)
@@ -161,6 +162,23 @@ def _pins(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
             for rel in ("pyproject.toml", "pyproject-dev.toml") for no, line in tree.lines(rel) if EXACT_PIN.search(line)]
 
 
+def _test_plugins(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
+    found = [Finding("test-plugin", f"{h} (build it from test/plugins/<Name>/, see docs/packaging.md)")
+             for h in tree.grep(PLUG_INFO_PLACEHOLDER, ("test/",))]
+    listed = tree.text("test/plugins/CMakeLists.txt") or ""
+    for rel in tree.files:
+        parts = rel.split("/")
+        if len(parts) != 4 or parts[:2] != ["test", "plugins"] or parts[3] != "CMakeLists.txt":
+            continue
+        name = parts[2]
+        if not re.search(rf"^\s*add_subdirectory\({re.escape(name)}\)", listed, re.M):
+            found.append(Finding("test-plugin", f"test/plugins/CMakeLists.txt does not add_subdirectory({name})"))
+        info = tree.text(f"test/plugins/{name}/plugInfo.json") or ""
+        if '"LibraryPath"' in info and f'"$<TARGET_FILE:{name}>"' not in info:
+            found.append(Finding("test-plugin", f"test/plugins/{name}/plugInfo.json: LibraryPath is not \"$<TARGET_FILE:{name}>\""))
+    return found
+
+
 def _markers(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     return [Finding("todo", f"{rel}:{no}: {line.strip()}") for rel in tree.files
             for no, line in tree.lines(rel) if "TODO(untwine)" in line]
@@ -184,7 +202,7 @@ def check_history(path: Path, repo: Repo, base: str, head: str) -> list[Finding]
 def run_checks(path: Path, m: Manifest, repo: Repo, base: str = "open-usd", head: str = "HEAD") -> list[Finding]:
     tree = _Tree(path)
     found: list[Finding] = []
-    for check in (_source, _layout, _cmake, _conan, _bridges, _gitignore, _windows_path, _ci, _pins, _markers):
+    for check in (_source, _layout, _cmake, _conan, _bridges, _gitignore, _windows_path, _ci, _pins, _test_plugins, _markers):
         found += check(tree, m, repo)
     return found + check_history(path, repo, base, head)
 

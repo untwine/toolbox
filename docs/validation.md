@@ -75,6 +75,7 @@ Build and packaging ([`packaging.md`](packaging.md),
 * `pytest-cmake` only alongside a Python-bound module
 * Windows test `PATH` includes `onetbb`
 * `LIBRARY_PATH_PREPEND` retained for Python tests (required on Windows)
+* test plugins built from `test/plugins/<Name>/`, bound with `$<TARGET_FILE:...>`
 * CI: triggers, runners, action versions, generators, `ctest` invocation and
   remote configuration as listed in `packaging.md`; no Defender step
 

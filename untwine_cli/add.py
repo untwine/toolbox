@@ -270,6 +270,56 @@ def _config_paths(clone: Path, sibling: Repo) -> list[str]:
     return keep
 
 
+_PLUG_INFO_LIBRARY = re.compile(r'"@(?:TEST_)?PLUG_INFO_LIBRARY_PATH@"')
+_PLUG_INFO_OTHER = re.compile(r'\n[ \t]*"[A-Za-z]+"[ \t]*:[ \t]*"@(?:TEST_)?PLUG_INFO_[A-Z_]+@"[ \t]*,?')
+_TRAILING_COMMA = re.compile(r",(\s*[}\]])")
+
+
+def plugin_plug_info(text: str, name: str) -> str:
+    """Bind a test plugin's plugInfo.json to its build target instead of configure-time placeholders."""
+    text = _PLUG_INFO_LIBRARY.sub(f'"$<TARGET_FILE:{name}>"', text)
+    return _TRAILING_COMMA.sub(r"\1", _PLUG_INFO_OTHER.sub("", text))
+
+
+def plugin_cmake(plugin: upstream.TestPlugin, lib: str, sources: list[str]) -> str:
+    libs = sorted(plugin.libraries, key=lambda entry: (entry != lib, entry))
+    targets = " ".join(entry if entry == lib else f"pxr::{entry}" for entry in libs)
+    return (f"add_library({plugin.name} SHARED {' '.join(sources)})\n"
+            f"target_link_libraries({plugin.name} PUBLIC {targets})\n"
+            f"file(\n    GENERATE\n"
+            f'    OUTPUT "$<TARGET_FILE_DIR:{plugin.name}>/plugInfo_$<CONFIG>.json"\n'
+            f"    INPUT plugInfo.json\n)\n")
+
+
+def _test_plugins(target: Path, lib: str, plugins: tuple[upstream.TestPlugin, ...]) -> None:
+    """Move each upstream test plugin into test/plugins/<Name>/ with its own CMake target."""
+    if not plugins:
+        return
+    for plugin in plugins:
+        folder = target / "test/plugins" / plugin.name
+        folder.mkdir(parents=True, exist_ok=True)
+        sources = []
+        for cpp in plugin.cppfiles:
+            source = "test/" + cpp.removeprefix("testenv/")
+            name = "plugin.cpp" if len(plugin.cppfiles) == 1 else Path(source).name
+            gitutil.run(target, "mv", "--", source, f"test/plugins/{plugin.name}/{name}")
+            sources.append(name)
+        cmake = plugin_cmake(plugin, lib, sources)
+        plug_info = target / f"test/{plugin.name}_plugInfo.json"
+        if plug_info.is_file():
+            gitutil.run(target, "mv", "--", str(plug_info.relative_to(target)), f"test/plugins/{plugin.name}/plugInfo.json")
+            (folder / "plugInfo.json").write_text(plugin_plug_info((folder / "plugInfo.json").read_text(), plugin.name))
+        else:
+            cmake = cmake.split("file(\n", 1)[0]
+        headers = [h.name for cpp in plugin.cppfiles
+                   if (h := target / "test" / Path(cpp.removeprefix("testenv/")).with_suffix(".h")).is_file()]
+        if headers:
+            cmake = f"# {TODO}: move {', '.join(headers)} here and expose it to the tests including it\n" + cmake
+        (folder / "CMakeLists.txt").write_text(cmake)
+    names = sorted(plugin.name for plugin in plugins)
+    (target / "test/plugins/CMakeLists.txt").write_text("".join(f"add_subdirectory({n})\n" for n in names))
+
+
 def _todo_block(sibling: Repo, library: upstream.PxrLibrary, deps: list[str]) -> str:
     lines = [f"# {TODO}: copied from {sibling.name}; replace the sibling's source, header,",
              "# Python, and test lists with this library's own, declared upstream as:"]
@@ -313,6 +363,7 @@ def _configure(m: Manifest, target: Path, lib: str, sibling: Repo, deps: list[st
                 text = _comment(path, f"{TODO} renamed sibling identifiers (copied from {sibling.name}): "
                                       + "; ".join(odd[:5])) + "\n" + text
         destination.write_text(text)
+    _test_plugins(target, lib, library.test_plugins)
     gitutil.run(target, "add", "-A")
     gitutil.run(target, "commit", "--quiet", "-F", "-", input=config_message("boost" in deps).encode())
 

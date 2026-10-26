@@ -81,6 +81,28 @@ QUX_CMAKE = textwrap.dedent("""\
         PYMODULE_FILES
             __init__.py
     )
+
+    pxr_build_test_shared_lib(TestQuxPlugin
+        INSTALL_PREFIX QuxPlugins
+        LIBRARIES
+            arch
+            qux
+        CPPFILES
+            testenv/TestQuxPlugin.cpp
+    )
+    """)
+QUX_PLUG_INFO = textwrap.dedent("""\
+    {
+        "Plugins": [
+            {
+                "Info": {},
+                "LibraryPath": "@TEST_PLUG_INFO_LIBRARY_PATH@",
+                "Name": "TestQuxPlugin",
+                "ResourcePath": "@TEST_PLUG_INFO_RESOURCE_PATH@",
+                "Root": "@TEST_PLUG_INFO_ROOT@"
+            }
+        ]
+    }
     """)
 QUX_H = LICENSE + textwrap.dedent("""\
     #ifndef PXR_BASE_QUX_QUX_H
@@ -107,6 +129,8 @@ def extra_libraries() -> dict[str, str]:
         qux + "module.cpp": MODULE_CPP, qux + "wrapQux.cpp": LICENSE + '\n#include "pxr/base/qux/qux.h"\n',
         qux + "__init__.py": "from pxr import Tf\n",
         qux + "testenv/testQux.py": TEST_PY,
+        qux + "testenv/TestQuxPlugin.cpp": LICENSE + '\n#include "pxr/base/qux/qux.h"\n',
+        qux + "testenv/TestQuxPlugin_plugInfo.json": QUX_PLUG_INFO,
         "pxr/base/zed/CMakeLists.txt": "pxr_library(zed\n    LIBRARIES\n        arch\n        nope\n)\n",
         "pxr/base/nope/CMakeLists.txt": "pxr_library(nope\n    LIBRARIES\n        arch\n)\n",
         "pxr/base/dup/CMakeLists.txt": "pxr_library(dup\n    LIBRARIES\n        arch\n)\n",

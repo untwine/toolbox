@@ -1,4 +1,5 @@
 import io
+import json
 from contextlib import redirect_stdout
 from unittest import mock
 
@@ -34,6 +35,18 @@ class AddTest(TempTest):
         self.assertIn('self.options["pxr-foo"].python_version', conan)
         self.assertNotIn('self.options["pxr-arch"]', conan)
         self.assertIn("PUBLIC_CLASSES: qux", (path / "src/CMakeLists.txt").read_text())
+
+    def test_add_moves_test_plugins_into_their_own_targets(self):
+        path, _ = add.add(self.world.m, "qux")
+        plugin = path / "test/plugins/TestQuxPlugin"
+        self.assertEqual(sorted(p.name for p in plugin.iterdir()), ["CMakeLists.txt", "plugInfo.json", "plugin.cpp"])
+        self.assertFalse((path / "test/TestQuxPlugin.cpp").exists())
+        self.assertEqual((path / "test/plugins/CMakeLists.txt").read_text(), "add_subdirectory(TestQuxPlugin)\n")
+        self.assertIn("target_link_libraries(TestQuxPlugin PUBLIC qux pxr::arch)", (plugin / "CMakeLists.txt").read_text())
+        info = json.loads((plugin / "plugInfo.json").read_text())["Plugins"][0]
+        self.assertEqual(info, {"Info": {}, "LibraryPath": "$<TARGET_FILE:TestQuxPlugin>", "Name": "TestQuxPlugin"})
+        self.assertIn("test/plugins/TestQuxPlugin/plugin.cpp",
+                      gitutil.git(path, "show", "--name-only", "--format=", "main"))
 
     def test_missing_dependency_lists_order(self):
         with self.assertRaisesRegex(add.AddError, "in this order: nope"):

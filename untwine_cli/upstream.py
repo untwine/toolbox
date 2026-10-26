@@ -21,11 +21,19 @@ class UpstreamError(UntwineError):
 
 
 @dataclass(frozen=True)
+class TestPlugin:
+    name: str
+    libraries: tuple[str, ...]
+    cppfiles: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class PxrLibrary:
     name: str
     libraries: tuple[str, ...]
     has_python: bool
     sections: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    test_plugins: tuple[TestPlugin, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -45,20 +53,36 @@ def _variables(text: str) -> dict[str, list[str]]:
     return result
 
 
+def _sections(tokens: list[str], where: str) -> dict[str, list[str]]:
+    sections: dict[str, list[str]] = {}
+    current = None
+    for token in tokens:
+        if _KEYWORD.match(token):
+            current = sections.setdefault(token, [])
+        elif current is None:
+            raise UpstreamError(f"{where}: unexpected {token!r} before the first keyword")
+        else:
+            current.append(token)
+    return sections
+
+
+def parse_test_plugins(text: str) -> tuple[TestPlugin, ...]:
+    plugins = []
+    for match in re.finditer(r"\bpxr_build_test_shared_lib\(([^)]*)\)", _strip_comments(text)):
+        name, *rest = match.group(1).split()
+        sections = _sections(rest, f"pxr_build_test_shared_lib({name})")
+        plugins.append(TestPlugin(name, tuple(sections.get("LIBRARIES", ())), tuple(sections.get("CPPFILES", ()))))
+    return tuple(plugins)
+
+
 def parse_pxr_library(cmake: str) -> PxrLibrary:
     text = _strip_comments(cmake)
     match = re.search(r"\bpxr_library\(([^)]*)\)", text)
     if not match:
         raise UpstreamError("no pxr_library() declaration found")
     tokens = match.group(1).split()
-    name, sections, current = tokens[0], {}, None
-    for token in tokens[1:]:
-        if _KEYWORD.match(token):
-            current = sections.setdefault(token, [])
-        elif current is None:
-            raise UpstreamError(f"pxr_library({name}): unexpected {token!r} before the first keyword")
-        else:
-            current.append(token)
+    name = tokens[0]
+    sections = _sections(tokens[1:], f"pxr_library({name})")
     variables = _variables(text)
 
     def expand(entries: list[str]) -> list[str]:
@@ -73,7 +97,7 @@ def parse_pxr_library(cmake: str) -> PxrLibrary:
 
     expanded = {key: tuple(expand(values)) for key, values in sections.items()}
     has_python = any(expanded.get(key) for key in ("PYMODULE_CPPFILES", "PYMODULE_FILES", "PYTHON_CPPFILES"))
-    return PxrLibrary(name, expanded.get("LIBRARIES", ()), has_python, expanded)
+    return PxrLibrary(name, expanded.get("LIBRARIES", ()), has_python, expanded, parse_test_plugins(cmake))
 
 
 def derive_deps(library: PxrLibrary, known: set[str]) -> Dependencies:

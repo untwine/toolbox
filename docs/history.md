@@ -140,7 +140,7 @@ correctness details of content introduced for the first time in the same pass
 It also excludes the standing checklist items from
 [`validation.md`](validation.md) (install destinations, unanchored `.gitignore`
 entries, the Windows `onetbb` `PATH`, `EXACT`,
-version pins): finding one is baseline compliance. Reserve a bullet for
+version pins, the `test/plugins/<Name>/` layout): finding one is baseline compliance. Reserve a bullet for
 something particular to this repository that the checklist could not have
 predicted.
 
