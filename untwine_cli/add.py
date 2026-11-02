@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 
@@ -200,7 +201,7 @@ def restructure_message(lib: str, deps: list[str], *, dropped_subst: bool) -> st
     return f"Restructure the '{lib}' library as a standalone package.\n\n" + "\n".join(f"- {b}" for b in bullets) + "\n"
 
 
-def config_message(python: bool) -> str:
+def config_message(python: bool, *, plugins: bool = False, unused: tuple[str, ...] = ()) -> str:
     bullets = [
         "Configure CMake to build and test the library;",
         "Package the library for both PyPI (runtime and development wheels via\n  pyproject.toml) and Conan (recipe "
@@ -210,6 +211,12 @@ def config_message(python: bool) -> str:
     ]
     if python:
         bullets.append("Restore moduleDeps.cpp to explicitly register Python module deps;")
+    if plugins:
+        bullets.append("Reorganized test plugins into separate CMake targets for improved clarity;")
+    if unused:
+        names = unused[0] if len(unused) == 1 else ", ".join(unused[:-1]) + " and " + unused[-1]
+        bullets.append(textwrap.fill(f"Skip building {names}, which upstream builds but never runs;",
+                                     76, subsequent_indent="  "))
     bullets[-1] = bullets[-1][:-1] + "."
     return "Add minimal release configuration.\n\n" + "\n".join(f"- {b}" for b in bullets) + "\n"
 
@@ -329,6 +336,8 @@ def _todo_block(sibling: Repo, library: upstream.PxrLibrary, deps: list[str]) ->
     for key, values in library.sections.items():
         if key != "LIBRARIES" and values:
             lines.append(f"#   {key}: {' '.join(values)}")
+    if library.unused_tests:
+        lines.append(f"#   built but never run upstream, leave out: {' '.join(library.unused_tests)}")
     return "\n".join(lines) + "\n\n"
 
 
@@ -365,7 +374,8 @@ def _configure(m: Manifest, target: Path, lib: str, sibling: Repo, deps: list[st
         destination.write_text(text)
     _test_plugins(target, lib, library.test_plugins)
     gitutil.run(target, "add", "-A")
-    gitutil.run(target, "commit", "--quiet", "-F", "-", input=config_message("boost" in deps).encode())
+    message = config_message("boost" in deps, plugins=bool(library.test_plugins), unused=library.unused_tests)
+    gitutil.run(target, "commit", "--quiet", "-F", "-", input=message.encode())
 
 
 def _append_manifest(m: Manifest, name: str, path: str, python: str, deps: list[str]) -> None:

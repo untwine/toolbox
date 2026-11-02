@@ -5,7 +5,7 @@ from unittest import mock
 
 from tests.fake_world import FakeWorld
 from tests.helpers import TempTest, needs_filter_repo
-from untwine_cli import add, cli, gitutil, manifest, verify
+from untwine_cli import add, cli, gitutil, manifest, upstream, verify
 
 
 @needs_filter_repo
@@ -47,6 +47,12 @@ class AddTest(TempTest):
         self.assertEqual(info, {"Info": {}, "LibraryPath": "$<TARGET_FILE:TestQuxPlugin>", "Name": "TestQuxPlugin"})
         self.assertIn("test/plugins/TestQuxPlugin/plugin.cpp",
                       gitutil.git(path, "show", "--name-only", "--format=", "main"))
+        message = gitutil.git(path, "log", "-1", "--format=%B", "main")
+        self.assertIn("- Reorganized test plugins into separate CMake targets for improved clarity;", message)
+        self.assertIn("- Skip building testQuxUnused, which upstream builds but never runs.", message)
+        library = add.upstream_library(upstream.mirror_path(self.world.m), "v26.08", "pxr/base/qux")
+        self.assertIn("#   built but never run upstream, leave out: testQuxUnused",
+                      add._todo_block(self.world.m.repos["pxr-foo"], library, []))
 
     def test_missing_dependency_lists_order(self):
         with self.assertRaisesRegex(add.AddError, "in this order: nope"):

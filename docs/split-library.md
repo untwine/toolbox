@@ -9,8 +9,9 @@
      (layout, include and namespace substitutions, `pxr.h.in`, `NOTICE.txt`,
      `LICENSE.txt`, commit message);
    * `Add minimal release configuration.`: the nearest sibling's current
-     files with names and dependency lists rewritten, and each upstream test
-     plugin moved into `test/plugins/<Name>/` with its own target
+     files with names and dependency lists rewritten, each upstream test
+     plugin moved into `test/plugins/<Name>/` with its own target, and the
+     tests upstream builds but never runs listed for removal
      ([`packaging.md`](packaging.md)).
    It also adds the library to `untwine.toml`. Nothing remote is touched.
 2. Resolve every `TODO(untwine): review` marker by amending the config

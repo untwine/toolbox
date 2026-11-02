@@ -105,8 +105,15 @@ class ParseTest(TempTest):
         text = TF + ("pxr_build_test_shared_lib(TestTfPlugin\n    INSTALL_PREFIX TfPlugins\n"
                      "    LIBRARIES\n        tf\n        arch\n    CPPFILES\n        testenv/TestTfPlugin.cpp\n)\n")
         self.assertEqual(upstream.parse_pxr_library(text).test_plugins,
-                         (upstream.TestPlugin("TestTfPlugin", ("tf", "arch"), ("testenv/TestTfPlugin.cpp",)),))
+                         (upstream.TestPlugin("TestTfPlugin", ("tf", "arch"), ("testenv/TestTfPlugin.cpp",), "TfPlugins"),))
         self.assertEqual(upstream.parse_pxr_library(TF).test_plugins, ())
+
+    def test_unused_tests(self):
+        text = TF + ("pxr_build_test(testTfA\n    CPPFILES\n        testenv/testTfA.cpp\n)\n"
+                     "pxr_build_test(testTfB\n    CPPFILES\n        testenv/testTfB.cpp\n)\n"
+                     "# pxr_register_test(testTfB COMMAND \"${CMAKE_INSTALL_PREFIX}/tests/testTfB\")\n"
+                     "pxr_register_test(testTfA_args\n    COMMAND \"${CMAKE_INSTALL_PREFIX}/tests/testTfA --flag\"\n)\n")
+        self.assertEqual(upstream.parse_pxr_library(text).unused_tests, ("testTfB",))
 
 
 @needs_filter_repo

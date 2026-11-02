@@ -90,6 +90,24 @@ QUX_CMAKE = textwrap.dedent("""\
         CPPFILES
             testenv/TestQuxPlugin.cpp
     )
+
+    pxr_build_test(testQuxCpp
+        LIBRARIES
+            qux
+        CPPFILES
+            testenv/testQuxCpp.cpp
+    )
+
+    pxr_build_test(testQuxUnused
+        LIBRARIES
+            qux
+        CPPFILES
+            testenv/testQuxUnused.cpp
+    )
+
+    pxr_register_test(testQuxCpp
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testQuxCpp"
+    )
     """)
 QUX_PLUG_INFO = textwrap.dedent("""\
     {

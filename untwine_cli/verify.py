@@ -22,6 +22,7 @@ REQUIRES = re.compile(r'self\.requires\("pxr-([a-z]+)/')
 TEST_REQUIRES = re.compile(r'self\.test_requires\("pxr-([a-z]+)/')
 EXACT_PIN = re.compile(r'"pxr-[a-z]+(?:-dev)?==[0-9.]+"')
 PLUG_INFO_PLACEHOLDER = re.compile(r"@(?:TEST_)?PLUG_INFO_[A-Z_]+@")
+INSTALLED_PLUGINS = re.compile(r"['\"/][A-Z][a-z]+Plugins\b")
 UNANCHORED = re.compile(
     r"^(build|develop-eggs|dist|downloads|eggs|\.eggs|lib|lib64|parts|sdist|var|wheels|_skbuild|wheelhouse|env|venv|ENV)/$",
     re.M)
@@ -179,6 +180,27 @@ def _test_plugins(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     return found
 
 
+def _installed_plugin_paths(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
+    return [Finding("test-plugin", f"{rel}:{no}: {line.strip()} (pass the plugInfo path through the environment)")
+            for rel in tree.files if rel.startswith("test/") and rel.endswith((".py", ".cpp", ".h"))
+            for no, line in tree.lines(rel) if INSTALLED_PLUGINS.search(line)]
+
+
+def _unused_tests(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
+    """Test executables that no command other than their own target setup refers to."""
+    raw = tree.text("test/CMakeLists.txt") or ""
+    exempt = set(re.findall(r"^[ \t]*#[ \t]*Build-only:.*\n[ \t]*add_executable\(\s*([\w-]+)", raw, re.M))
+    text = "\n".join(line.split("#", 1)[0] for line in raw.splitlines())
+    found = []
+    for exe in (e for e in re.findall(r"\badd_executable\(\s*([\w-]+)", text) if e not in exempt):
+        name = re.compile(rf"(?<![\w-]){re.escape(exe)}(?![\w-])")
+        rest = re.sub(rf"\b(?:add_executable|target_\w+|set_target_properties)\(\s*{re.escape(exe)}\b[^)]*\)", "", text)
+        if not name.search(rest):
+            found.append(Finding("test-unused", f"test/CMakeLists.txt: {exe} is built but never run "
+                                                "(drop it and say so in the config commit)"))
+    return found
+
+
 def _markers(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     return [Finding("todo", f"{rel}:{no}: {line.strip()}") for rel in tree.files
             for no, line in tree.lines(rel) if "TODO(untwine)" in line]
@@ -202,7 +224,8 @@ def check_history(path: Path, repo: Repo, base: str, head: str) -> list[Finding]
 def run_checks(path: Path, m: Manifest, repo: Repo, base: str = "open-usd", head: str = "HEAD") -> list[Finding]:
     tree = _Tree(path)
     found: list[Finding] = []
-    for check in (_source, _layout, _cmake, _conan, _bridges, _gitignore, _windows_path, _ci, _pins, _test_plugins, _markers):
+    for check in (_source, _layout, _cmake, _conan, _bridges, _gitignore, _windows_path, _ci, _pins, _test_plugins,
+                  _installed_plugin_paths, _unused_tests, _markers):
         found += check(tree, m, repo)
     return found + check_history(path, repo, base, head)
 

@@ -25,6 +25,7 @@ class TestPlugin:
     name: str
     libraries: tuple[str, ...]
     cppfiles: tuple[str, ...]
+    install_prefix: str = ""
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class PxrLibrary:
     has_python: bool
     sections: dict[str, tuple[str, ...]] = field(default_factory=dict)
     test_plugins: tuple[TestPlugin, ...] = ()
+    unused_tests: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -71,8 +73,18 @@ def parse_test_plugins(text: str) -> tuple[TestPlugin, ...]:
     for match in re.finditer(r"\bpxr_build_test_shared_lib\(([^)]*)\)", _strip_comments(text)):
         name, *rest = match.group(1).split()
         sections = _sections(rest, f"pxr_build_test_shared_lib({name})")
-        plugins.append(TestPlugin(name, tuple(sections.get("LIBRARIES", ())), tuple(sections.get("CPPFILES", ()))))
+        plugins.append(TestPlugin(name, tuple(sections.get("LIBRARIES", ())), tuple(sections.get("CPPFILES", ())),
+                                  " ".join(sections.get("INSTALL_PREFIX", ()))))
     return tuple(plugins)
+
+
+def parse_unused_tests(text: str) -> tuple[str, ...]:
+    """Test programs that pxr_build_test() builds but no pxr_register_test() runs."""
+    text = _strip_comments(text)
+    built = [m.group(1) for m in re.finditer(r"\bpxr_build_test\(\s*(\w+)", text)]
+    run = {m.group(1) for reg in re.finditer(r"\bpxr_register_test\(([^)]*)\)", text)
+           for m in re.finditer(r"/tests/(\w+)", reg.group(1))}
+    return tuple(name for name in built if name not in run)
 
 
 def parse_pxr_library(cmake: str) -> PxrLibrary:
@@ -97,7 +109,8 @@ def parse_pxr_library(cmake: str) -> PxrLibrary:
 
     expanded = {key: tuple(expand(values)) for key, values in sections.items()}
     has_python = any(expanded.get(key) for key in ("PYMODULE_CPPFILES", "PYMODULE_FILES", "PYTHON_CPPFILES"))
-    return PxrLibrary(name, expanded.get("LIBRARIES", ()), has_python, expanded, parse_test_plugins(cmake))
+    return PxrLibrary(name, expanded.get("LIBRARIES", ()), has_python, expanded, parse_test_plugins(cmake),
+                      parse_unused_tests(cmake))
 
 
 def derive_deps(library: PxrLibrary, known: set[str]) -> Dependencies:

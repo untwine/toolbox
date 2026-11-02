@@ -69,6 +69,28 @@ class VerifyTest(TempTest):
         self.mutate("test/plugins/TestFooPlugin/plugInfo.json", "$<TARGET_FILE:TestFooPlugin>", "libTestFooPlugin.so")
         self.assertIn("test-plugin", self.checks())
 
+    def test_installed_plugin_paths_and_unused_tests(self):
+        write(self.world.clone, {
+            "test/testFooPlugin.py": "root = os.path.join(os.path.dirname(__file__), 'FooPlugins')\n",
+            "test/testFoo.cpp": "// the FooPlugins folder is fine in a comment\n",
+            "test/CMakeLists.txt": (
+                "add_executable(testFooUsed testFooUsed.cpp)\n"
+                "target_link_libraries(testFooUsed PUBLIC foo)\n"
+                "add_test(testFooUsed testFooUsed)\n"
+                "add_executable(testFooUnused testFooUnused.cpp)\n"
+                "target_link_libraries(testFooUnused PUBLIC foo)\n"
+                "# add_test(testFooUnused testFooUnused)\n"
+                "# Build-only: compiling it is the test.\n"
+                "add_executable(testFooBuildOnly testFooBuildOnly.cpp)\n"),
+        })
+        commit(self.world.clone, {}, "tests")
+        found = [(f.check, f.message.split(" (")[0]) for f in verify.run_checks(self.world.clone, self.world.m, self.repo)
+                 if f.check in ("test-plugin", "test-unused")]
+        self.assertEqual(found, [
+            ("test-plugin", "test/testFooPlugin.py:1: root = os.path.join(os.path.dirname(__file__), 'FooPlugins')"),
+            ("test-unused", "test/CMakeLists.txt: testFooUnused is built but never run"),
+        ])
+
     def test_root_sources_ci_and_markers(self):
         write(self.world.clone, {
             "stray.cpp": "x\n",

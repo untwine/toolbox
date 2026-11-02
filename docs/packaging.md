@@ -445,8 +445,59 @@ Tests reach a plugin through `PXR_PLUGINPATH_NAME` (or a test-specific
 variable) set to `$<TARGET_FILE_DIR:<Name>>/plugInfo_$<CONFIG>.json`, scoped to
 the tests that load it. Do not reproduce upstream's installed
 `<Lib>Plugins/lib/<Name>/Resources/` tree or `@TEST_PLUG_INFO_*@` placeholders.
+A test that registers its plugin itself (to control when it loads, for example
+after `ArSetPreferredResolver`) reads that path from a test-specific variable
+instead of building a `<Lib>Plugins` path next to itself:
+
+```python
+plugins = Plug.Registry().RegisterPlugins(os.environ.get("USD_EXTERNAL_ASSETS_PLUGIN"))
+```
+
+```cpp
+const std::string pluginPath = TfGetenv("USD_RESOLVER_CHANGED_PLUGIN");
+PlugRegistry::GetInstance().RegisterPlugins(pluginPath);
+```
+
+A header shared by a plugin and a test moves next to the plugin as `plugin.h`,
+exposed with `target_include_directories(<Name> PUBLIC
+$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>)`.
+
 `untwine add` generates this layout in `Add minimal release configuration.`,
-and `untwine verify` reports any leftover placeholder (`test-plugin`).
+and `untwine verify` reports any leftover placeholder or `<Lib>Plugins` path
+(`test-plugin`).
+
+### Each C++ test is one block
+
+Keep a test executable and the `add_test` that runs it together, so each test
+reads in one place:
+
+```cmake
+add_executable(testUsdInstancingCpp testUsdInstancingCpp.cpp)
+target_link_libraries(testUsdInstancingCpp PUBLIC usd pxr::sdf pxr::tf)
+add_test(NAME testUsdInstancingCpp
+    COMMAND ${testWrapper}
+        "$<TARGET_FILE:testUsdInstancingCpp>"
+        --testenv-dir=testUsdInstancingCpp.testenv
+)
+```
+
+This needs the shared setup (`_plugins`, `_pythonPath`, `testWrapper`) before
+the first test. A condition upstream puts on a test's registration (such as
+`if (BUILD_SHARED_LIBS)`) wraps the whole block, executable included.
+
+Leave out any test that upstream builds with `pxr_build_test` but never runs
+with `pxr_register_test`, and keep its source. `untwine add` lists these in the
+`test/CMakeLists.txt` review marker and adds a `Skip building <test>, which
+upstream builds but never runs` bullet to the config commit; `untwine verify`
+reports an executable that is built but never run (`test-unused`).
+
+An executable kept on purpose without a test, because building it is the
+check, says so on the line just above it, which also silences `test-unused`:
+
+```cmake
+# Build-only: <why building it is enough>
+add_executable(testArchPRead testArchPRead.cpp)
+```
 
 ## Republishing a broken release
 

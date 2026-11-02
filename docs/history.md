@@ -132,15 +132,19 @@ order:
    CMake/Conan projects;` only once both packaging paths exist
 3. `Add GitHub CI for major platforms and a .gitignore;`
 4. other fixes actually made (restoring `moduleDeps.cpp`, adding a minimal
-   `testWrapper.py`, fixing test paths, linking a missing test dependency)
+   `testWrapper.py`, fixing test paths, linking a missing test dependency),
+   including, when they apply:
+   * `Reorganized test plugins into separate CMake targets for improved
+     clarity;`
+   * `Skip building <test>, which upstream builds but never runs;`
 
 Bullet 4 is for a fix to something that already existed. Do not enumerate
 correctness details of content introduced for the first time in the same pass
 (a first Conan recipe or CI workflow); they fold silently into bullets 1-3.
 It also excludes the standing checklist items from
 [`validation.md`](validation.md) (install destinations, unanchored `.gitignore`
-entries, the Windows `onetbb` `PATH`, `EXACT`,
-version pins, the `test/plugins/<Name>/` layout): finding one is baseline compliance. Reserve a bullet for
+entries, the Windows `onetbb` `PATH`, `EXACT`, version pins): finding one is
+baseline compliance. Reserve a bullet for
 something particular to this repository that the checklist could not have
 predicted.
 
