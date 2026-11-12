@@ -88,3 +88,9 @@ upstream = "pxr/usd/pcp"
 python = "optional"
 deps = ["arch", "tf", "trace", "vt", "sdf", "work", "ar", "boost"]
 extra_deps = { arch = "includes <pxr/arch/...> headers directly" }
+
+[repos.pxr-usd]
+upstream = "pxr/usd/usd"
+python = "optional"
+deps = ["arch", "gf", "kind", "pcp", "sdf", "ar", "plug", "tf", "trace", "ts", "vt", "work", "boost"]
+extra_deps = { gf = "includes <pxr/gf/...> headers directly" }
