@@ -20,3 +20,12 @@ class VersionsTest(TempTest):
     def test_leftovers_reported(self):
         write(self.tmp, {"README.md": "see 26.8 and 0.26.8 and v26.08 but not 26.80 or 2026.8\n"})
         self.assertEqual(len(versions.leftovers(self.tmp, "v26.08")), 1)
+
+    def test_hotfix_tag_and_own_patch_release(self):
+        write(self.tmp, {"README.md": "Built from OpenUSD v26.08.\n",
+                         "pyproject.toml": 'version = "26.8.1"\ndependencies = ["pxr-arch==26.8.*"]\n'})
+        versions.bump(self.tmp, "v26.08", "v26.11.1")
+        self.assertEqual((self.tmp / "README.md").read_text(), "Built from OpenUSD v26.11.1.\n")
+        self.assertEqual((self.tmp / "pyproject.toml").read_text(),
+                         'version = "26.11"\ndependencies = ["pxr-arch==26.11.*"]\n')
+        self.assertEqual(versions.leftovers(self.tmp, "v26.08"), [])

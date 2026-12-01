@@ -12,7 +12,7 @@ from . import UntwineError
 KINDS = ("library", "special", "support")
 PYTHON = ("none", "optional", "required")
 _REPO_KEYS = {"kind", "upstream", "python", "deps", "test_deps", "extra_deps", "path_rules"}
-_TAG = re.compile(r"^v(\d{2})\.(\d{2})$")
+_TAG = re.compile(r"^v(\d{2})\.(\d{2})(?:\.\d+)?$")
 
 
 class ManifestError(UntwineError):
@@ -63,7 +63,7 @@ class Manifest:
 def version_forms(tag: str) -> tuple[str, str]:
     match = _TAG.match(tag)
     if not match:
-        raise ManifestError(f"release tag {tag!r} is not of the form vYY.MM")
+        raise ManifestError(f"release tag {tag!r} is not of the form vYY.MM or vYY.MM.P")
     yy, mm = match.group(1), int(match.group(2))
     return f"0.{yy}.{mm}", f"{yy}.{mm}"
 

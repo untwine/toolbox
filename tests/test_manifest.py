@@ -2,7 +2,7 @@ import textwrap
 from pathlib import Path
 
 from tests.helpers import TempTest
-from untwine_cli import manifest
+from untwine_cli import manifest, release
 
 SAMPLE = textwrap.dedent("""\
     workspace = ".."
@@ -61,8 +61,16 @@ class ManifestTest(TempTest):
     def test_version_forms(self):
         self.assertEqual(manifest.version_forms("v26.08"), ("0.26.8", "26.8"))
         self.assertEqual(manifest.version_forms("v26.11"), ("0.26.11", "26.11"))
+        self.assertEqual(manifest.version_forms("v26.11.1"), ("0.26.11", "26.11"))
         with self.assertRaises(manifest.ManifestError):
             manifest.version_forms("26.08")
+        with self.assertRaises(manifest.ManifestError):
+            manifest.version_forms("v26.11.1.2")
+
+    def test_write_release_records_a_hotfix_tag(self):
+        m = self.load(SAMPLE.replace('"v26.08"', '"v26.11.0"'))
+        release.write_release(m, "v26.11.1")
+        self.assertIn('openusd = "v26.11.1"\n', m.path.read_text())
 
     def test_rejects_bad_manifests(self):
         cases = {

@@ -16,7 +16,9 @@ def _files(root: Path) -> list[Path]:
 
 def _patterns(tag: str) -> list[re.Pattern]:
     cmake, short = version_forms(tag)
-    return [re.compile(rf"(?<![\w.]){re.escape(form)}(?!\d)") for form in (tag, cmake, short)]
+    patterns = [re.compile(rf"(?<![\w.]){re.escape(form)}(?!\d)") for form in (tag, cmake)]
+    # Our own patch releases (26.8.1) return to the upstream version.
+    return patterns + [re.compile(rf"(?<![\w.]){re.escape(short)}(?:\.\d+)?(?!\d)")]
 
 
 def bump(root: Path, old_tag: str, new_tag: str) -> list[str]:

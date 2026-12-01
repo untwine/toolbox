@@ -512,9 +512,14 @@ When the published version is actually broken:
 2. Check every sibling for a pin on the fixed package. A wildcard on the
    changed segment (`pxr-tbb-dev==2023.1.0.*`) already accepts the bump; an
    exact pin must be updated alongside the fix.
-3. Land the fix as a new focused commit. Do not fold it into the existing
-   `Add minimal release configuration.` commit, whose content corresponds to
-   the version marked broken.
+3. Fold the fix and the version bump into their owning commit, as for any
+   other change: a configuration fix and the bump both go into
+   `Add minimal release configuration.`. A republish never gets a commit of
+   its own; push the rewritten branch with `--force-with-lease`.
+4. The next sync drops the trailing segment: package versions return to the
+   OpenUSD release (`26.8.1` -> `26.11`). Upstream hotfix tags (`v26.11.1`)
+   never reach package versions, since CMake keeps reporting `0.26.11`; only
+   the README cites the full tag.
 
 Do not push, and do not dispatch a release workflow, without explicit
 confirmation.

@@ -153,7 +153,7 @@ def write_release(m: Manifest, tag: str) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(f"# OpenUSD {tag}\n\nSynced from {m.openusd}.\n\n" + "\n".join(f"```text\n{s}```\n" for s in sections))
     text = m.path.read_text()
-    m.path.write_text(re.sub(r'(?m)^openusd = "v\d\d\.\d\d"$', f'openusd = "{tag}"', text, count=1))
+    m.path.write_text(re.sub(r'(?m)^openusd = "v\d\d\.\d\d(?:\.\d+)?"$', f'openusd = "{tag}"', text, count=1))
     return target
 
 
