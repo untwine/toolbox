@@ -28,6 +28,7 @@ class AddTest(TempTest):
         self.assertIn("<pxr/foo/pxr.h>", (path / "src/pxr/qux/pxr.h.in").read_text())
         self.assertIn("#include <pxr/foo/bar.h>", (path / "src/pxr/qux/qux.h").read_text())
         self.assertTrue((path / "src/python/wrapQux.cpp").is_file())
+        self.assertEqual((path / "AGENTS.md").read_text(), verify.AGENTS_MD)
         self.assertFalse((path / "test/testQux.py").read_text().startswith("#!"))
         conan = (path / "conanfile.py").read_text()
         self.assertIn('class PxrQuxConan', conan)

@@ -72,6 +72,8 @@ Build and packaging ([`packaging.md`](packaging.md),
   `cmake_target_name`, `system_package_version`, `python_version` forwarded to
   every direct dependency exposing it
 * `.gitignore`: `CMakeUserPresets.json` ignored, entries anchored
+* `AGENTS.md` identical to `AGENTS_MD` in `untwine_cli/verify.py`, pointing to
+  this toolbox
 * `pytest-cmake` only alongside a Python-bound module
 * Windows test `PATH` includes `onetbb`
 * `LIBRARY_PATH_PREPEND` retained for Python tests (required on Windows)

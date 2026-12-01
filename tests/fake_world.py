@@ -6,7 +6,7 @@ import textwrap
 from pathlib import Path
 
 from tests.helpers import commit, init, sh_git
-from untwine_cli import manifest, transform, upstream
+from untwine_cli import manifest, transform, upstream, verify
 
 LICENSE = textwrap.dedent("""\
     //
@@ -280,6 +280,7 @@ def config_files(tag: str) -> dict[str, str]:
             ]
             """),
         ".gitignore": "CMakeUserPresets.json\n/build/\n__pycache__/\n",
+        "AGENTS.md": verify.AGENTS_MD,
         ".github/workflows/linux.yml": textwrap.dedent("""\
             on:
               push:

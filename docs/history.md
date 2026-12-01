@@ -130,7 +130,7 @@ order:
    pyproject.toml) and Conan (recipe and release workflow publishing to the
    shared 'untwine' Cloudsmith remote), so it can be consumed from Python or from plain
    CMake/Conan projects;` only once both packaging paths exist
-3. `Add GitHub CI for major platforms and a .gitignore;`
+3. `Add GitHub CI for major platforms, a .gitignore and an AGENTS.md;`
 4. other fixes actually made (restoring `moduleDeps.cpp`, adding a minimal
    `testWrapper.py`, fixing test paths, linking a missing test dependency),
    including, when they apply:

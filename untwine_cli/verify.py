@@ -23,6 +23,15 @@ TEST_REQUIRES = re.compile(r'self\.test_requires\("pxr-([a-z]+)/')
 EXACT_PIN = re.compile(r'"pxr-[a-z]+(?:-dev)?==[0-9.]+"')
 PLUG_INFO_PLACEHOLDER = re.compile(r"@(?:TEST_)?PLUG_INFO_[A-Z_]+@")
 INSTALLED_PLUGINS = re.compile(r"['\"/][A-Z][a-z]+Plugins\b")
+AGENTS_MD = """\
+# AGENTS.md
+
+This repository is one of the Untwine `pxr-*` packages: an OpenUSD library
+extracted as a standalone package and maintained with the Untwine toolbox.
+
+Before changing anything, read the toolbox's guidance:
+https://github.com/untwine/toolbox/blob/main/AGENTS.md
+"""
 UNANCHORED = re.compile(
     r"^(build|develop-eggs|dist|downloads|eggs|\.eggs|lib|lib64|parts|sdist|var|wheels|_skbuild|wheelhouse|env|venv|ENV)/$",
     re.M)
@@ -132,6 +141,10 @@ def _gitignore(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
                     for match in UNANCHORED.finditer(text)]
 
 
+def _agents(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
+    return [] if tree.text("AGENTS.md") == AGENTS_MD else [Finding("agents", "AGENTS.md is missing or differs from the toolbox's")]
+
+
 def _windows_path(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     text = tree.text("test/CMakeLists.txt") or ""
     if "TARGET_RUNTIME_DLL_DIRS" not in text or repo.lib == "tf" or "tf" not in transitive_deps(m, repo):
@@ -224,7 +237,7 @@ def check_history(path: Path, repo: Repo, base: str, head: str) -> list[Finding]
 def run_checks(path: Path, m: Manifest, repo: Repo, base: str = "open-usd", head: str = "HEAD") -> list[Finding]:
     tree = _Tree(path)
     found: list[Finding] = []
-    for check in (_source, _layout, _cmake, _conan, _bridges, _gitignore, _windows_path, _ci, _pins, _test_plugins,
+    for check in (_source, _layout, _cmake, _conan, _bridges, _gitignore, _agents, _windows_path, _ci, _pins, _test_plugins,
                   _installed_plugin_paths, _unused_tests, _markers):
         found += check(tree, m, repo)
     return found + check_history(path, repo, base, head)

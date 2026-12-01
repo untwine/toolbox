@@ -207,7 +207,7 @@ def config_message(python: bool, *, plugins: bool = False, unused: tuple[str, ..
         "Package the library for both PyPI (runtime and development wheels via\n  pyproject.toml) and Conan (recipe "
         "and release workflow publishing to\n  the shared 'untwine' Cloudsmith remote), so it can be consumed from "
         "Python\n  or from plain CMake/Conan projects;",
-        "Add GitHub CI for major platforms and a .gitignore;",
+        "Add GitHub CI for major platforms, a .gitignore and an AGENTS.md;",
     ]
     if python:
         bullets.append("Restore moduleDeps.cpp to explicitly register Python module deps;")
@@ -372,6 +372,7 @@ def _configure(m: Manifest, target: Path, lib: str, sibling: Repo, deps: list[st
                 text = _comment(path, f"{TODO} renamed sibling identifiers (copied from {sibling.name}): "
                                       + "; ".join(odd[:5])) + "\n" + text
         destination.write_text(text)
+    (target / "AGENTS.md").write_text(verify.AGENTS_MD)
     _test_plugins(target, lib, library.test_plugins)
     gitutil.run(target, "add", "-A")
     message = config_message("boost" in deps, plugins=bool(library.test_plugins), unused=library.unused_tests)

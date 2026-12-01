@@ -80,7 +80,7 @@ class RewriteTest(TempTest):
         self.assertTrue(message.rstrip().endswith("mandated by OpenUSD."))
         self.assertIn("bound to the library", add.restructure_message("pcp", [], dropped_subst=False))
         self.assertIn("moduleDeps.cpp", add.config_message(python=True))
-        self.assertTrue(add.config_message(python=False).rstrip().endswith("a .gitignore."))
+        self.assertTrue(add.config_message(python=False).rstrip().endswith("a .gitignore and an AGENTS.md."))
         message = add.config_message(python=False, plugins=True, unused=("testA", "testB"))
         self.assertIn("- Reorganized test plugins into separate CMake targets for improved clarity;\n", message)
         self.assertTrue(message.endswith("- Skip building testA and testB, which upstream builds but never runs.\n"))

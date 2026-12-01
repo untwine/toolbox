@@ -39,6 +39,7 @@ class VerifyTest(TempTest):
             ("python-forward", "conanfile.py", 'self.options["pxr-boost"].python_version', "pass  #"),
             ("bridge", "src/pxr/foo/pxr.h.in", "<pxr/arch/pxr.h>", "<string>"),
             ("gitignore", ".gitignore", "/build/", "build/"),
+            ("agents", "AGENTS.md", "untwine/toolbox/blob/main/AGENTS.md", "untwine/toolbox"),
             ("python-pin", "pyproject.toml", '"pxr-arch==26.8.*"', '"pxr-arch==26.8"'),
         ]
         for check, rel, old, new in cases:
@@ -90,6 +91,10 @@ class VerifyTest(TempTest):
             ("test-plugin", "test/testFooPlugin.py:1: root = os.path.join(os.path.dirname(__file__), 'FooPlugins')"),
             ("test-unused", "test/CMakeLists.txt: testFooUnused is built but never run"),
         ])
+
+    def test_missing_agents_md(self):
+        (self.world.clone / "AGENTS.md").unlink()
+        self.assertIn("agents", self.checks())
 
     def test_root_sources_ci_and_markers(self):
         write(self.world.clone, {
