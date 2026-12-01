@@ -1,5 +1,5 @@
 from tests.fake_world import FakeWorld, upstream_tree
-from tests.helpers import TempTest, needs_filter_repo, sh_git
+from tests.helpers import TempTest, commit, init, needs_filter_repo, sh_git, write
 from untwine_cli import gitutil, replay, state, transform, upstream
 
 TAG = "v26.11"
@@ -93,3 +93,40 @@ class ReplayTest(TempTest):
         sh_git(world.clone, "update-ref", state.ref(TAG, "upstream"), sh_git(world.upstream, "rev-parse", "v26.11"))
         with self.assertRaisesRegex(replay.ReplayError, "ancestor"):
             replay.advance_open_usd(world.clone, TAG)
+
+
+class ReleaseMergeTest(TempTest):
+    """OpenUSD stopped merging releases into a 'release' branch after v26.08."""
+
+    def build(self, merge_files: dict[str, str]) -> tuple:
+        repo = init(self.tmp / "repo")
+        previous = commit(repo, {"a.h": "0\n"}, "Merge release v26.05")
+        sh_git(repo, "checkout", "-q", "-b", "dev")
+        dev = commit(repo, {"a.h": "1\n"}, "dev change")
+        sh_git(repo, "checkout", "-q", "main")
+        sh_git(repo, "merge", "-q", "--no-ff", "--no-commit", "-X", "theirs", "dev")
+        write(repo, merge_files)
+        sh_git(repo, "add", "-A")
+        sh_git(repo, "commit", "-q", "-m", "Merge release v26.08")
+        merge = sh_git(repo, "rev-parse", "HEAD")
+        sh_git(repo, "checkout", "-q", "dev")
+        new = commit(repo, {"a.h": "2\n"}, "next dev change")
+        sh_git(repo, "update-ref", state.ref(TAG, "old-open-usd"), merge)
+        sh_git(repo, "update-ref", state.ref(TAG, "upstream"), new)
+        return repo, previous, dev, new
+
+    def test_contentless_release_merge_is_accepted(self):
+        repo, _, _, new = self.build({})
+        self.assertEqual(replay.advance_open_usd(repo, TAG), new)
+        self.assertEqual(gitutil.rev(repo, state.sync_open_usd(TAG)), new)
+
+    def test_release_merge_with_its_own_content_is_refused(self):
+        repo, *_ = self.build({"a.h": "release only\n"})
+        with self.assertRaisesRegex(replay.ReplayError, "ancestor"):
+            replay.advance_open_usd(repo, TAG)
+
+    def test_release_merge_whose_dev_parent_is_gone_is_refused(self):
+        repo, previous, _, _ = self.build({})
+        sh_git(repo, "update-ref", state.ref(TAG, "upstream"), previous)
+        with self.assertRaisesRegex(replay.ReplayError, "ancestor"):
+            replay.advance_open_usd(repo, TAG)

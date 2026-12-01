@@ -30,11 +30,17 @@ def path_map(m: Manifest, repo: Repo, tag: str) -> transform.PathMap:
 def advance_open_usd(repo: Path, tag: str) -> str:
     old = gitutil.rev(repo, state.ref(tag, "old-open-usd"))
     new = gitutil.rev(repo, state.ref(tag, "upstream"))
-    if not gitutil.is_ancestor(repo, old, new):
+    if not gitutil.is_ancestor(repo, old, new) and not _contentless_release_merge(repo, old, new):
         raise ReplayError("open-usd is not an ancestor of the filtered upstream history; the manifest "
                           "'upstream' path probably differs from the one that built open-usd")
     gitutil.run(repo, "branch", "--force", state.sync_open_usd(tag), new)
     return new
+
+
+def _contentless_release_merge(repo: Path, old: str, new: str) -> bool:
+    """True for a 'Merge release' tip whose dev parent is in `new` and holds the same tree (OpenUSD before v26.11)."""
+    dev = gitutil.rev(repo, f"{old}^2")
+    return bool(dev) and gitutil.is_ancestor(repo, dev, new) and gitutil.ok(repo, "diff", "--quiet", old, dev)
 
 
 def ensure_worktree(m: Manifest, repo_name: str, tag: str) -> Path:

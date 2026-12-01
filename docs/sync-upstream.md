@@ -3,6 +3,11 @@
 1. `./untwine sync v26.11`. Preflight refuses dirty clones or clones whose
    `main`/`open-usd` differ from `origin`. Every repository is synced in
    `.untwine/work/v26.11/<repo>`; your clones are not touched.
+   The new `open-usd` must descend from the old one, with one exception:
+   up to v26.08 OpenUSD released through a `Merge release` commit on a
+   `release` branch, which later releases no longer descend from. Such a tip
+   is accepted when its `dev` parent is in the new history with the same tree;
+   `open-usd` then moves to the filtered release without fast-forwarding.
 2. `./untwine status` and `./untwine status <repo>` for each repository that
    is not `verified`:
    * **Stopped conflict.** Fix the listed files in the worktree using
