@@ -217,6 +217,8 @@ def upstream_tree(scenarios: frozenset[str] = frozenset(), *, extra_libs: bool =
         files[foo + "baz.h"] = LICENSE + '#include "pxr/pxr.h"\n'
     if "new-test" in scenarios:
         files[foo + "testenv/testFooNew.py"] = TEST_PY
+    if "headers-edit" in scenarios:
+        files[foo + "typeHeaders.h"] += '#include "pxr/base/foo/type20.h"\n'
     if "dep-change" in scenarios:
         files[foo + "CMakeLists.txt"] = CMAKE.replace("        arch\n", "        arch\n        tf\n")
     if "delete" in scenarios:

@@ -26,6 +26,15 @@ class SyncTest(TempTest):
         self.assertIn("test/testFooNew.py", paths)
         self.assertNotIn("testenv/testFooNew.py", paths)
 
+    def test_edit_of_a_file_moved_below_rename_similarity_is_auto_resolved(self):
+        world = FakeWorld(self.tmp, {"headers-edit"})
+        sync.sync(world.m, TAG, ["pxr-foo"])
+        status = state.local_status(world.m, TAG, "pxr-foo")
+        self.assertEqual(status.state, "verified", status.attention)
+        branch = state.sync_branch(TAG)
+        self.assertIn(b"#include <pxr/foo/type20.h>\n", gitutil.blob(world.clone, branch, "src/pxr/foo/typeHeaders.h"))
+        self.assertNotIn("typeHeaders.h", gitutil.paths(world.clone, branch))
+
     def test_rerun_is_idempotent(self):
         world = FakeWorld(self.tmp, {"upstream-edit"})
         sync.sync(world.m, TAG, ["pxr-foo"])

@@ -56,18 +56,23 @@ def ensure_worktree(m: Manifest, repo_name: str, tag: str) -> Path:
     return worktree
 
 
-def prove(clone: Path, repo: Repo, tag: str, source: str, path: str, pathmap: transform.PathMap) -> Resolution | None:
+def prove(clone: Path, repo: Repo, tag: str, source: str, path: str,
+          pathmap: transform.PathMap) -> tuple[Resolution, ...] | None:
     """Resolve `path` only when `source` left it exactly transform(old upstream)."""
-    upstream_path = pathmap.upstream(path)
+    upstream_path, target, moves = pathmap.upstream(path), path, ()
     if upstream_path is None:
-        return None
+        # An upstream path the merge did not follow to where Restructure moved it.
+        moved = pathmap.learned.get(path)
+        if moved is None or moved == path:
+            return None
+        upstream_path, target, moves = path, moved, (Resolution(path, None),)
     old = gitutil.blob(clone, state.ref(tag, "old-open-usd"), upstream_path)
-    ours = gitutil.blob(clone, source, path)
+    ours = gitutil.blob(clone, source, target)
     special = repo.kind == "special"
     if old is None or ours is None or ours != transform.transform_bytes(old, repo.lib, special=special):
         return None
     new = gitutil.blob(clone, state.ref(tag, "upstream"), upstream_path)
-    return Resolution(path, None if new is None else transform.transform_bytes(new, repo.lib, special=special))
+    return (*moves, Resolution(target, None if new is None else transform.transform_bytes(new, repo.lib, special=special)))
 
 
 def _unmerged(worktree: Path) -> list[str]:
@@ -157,12 +162,13 @@ def replay(m: Manifest, repo: Repo, tag: str) -> bool:
         pathmap = pathmap or path_map(m, repo, tag)
         auto, manual = [], []
         for path in unmerged:
-            resolution = prove(clone, repo, tag, source, path, pathmap)
-            if resolution is None:
+            resolutions = prove(clone, repo, tag, source, path, pathmap)
+            if resolutions is None:
                 manual.append(path)
             else:
-                _apply(worktree, resolution)
-                auto.append(path)
+                for resolution in resolutions:
+                    _apply(worktree, resolution)
+                auto.append(resolutions[-1].path)
         if manual:
             head = state.read_json(clone, tag, "picking")["head"]
             state.write_json(clone, tag, "pending", {"source": source, "auto": auto, "manual": manual, "head": head})
