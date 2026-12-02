@@ -26,6 +26,17 @@ class SyncTest(TempTest):
         self.assertIn("test/testFooNew.py", paths)
         self.assertNotIn("testenv/testFooNew.py", paths)
 
+    def test_new_file_follows_a_directory_a_later_commit_moves(self):
+        world = FakeWorld(self.tmp, {"new-data"})
+        sync.sync(world.m, TAG, ["pxr-foo"])
+        status = state.local_status(world.m, TAG, "pxr-foo")
+        self.assertEqual(status.state, "verified", status.attention)
+        paths = gitutil.paths(world.clone, state.sync_branch(TAG))
+        self.assertIn("test/data/testFooBar/b.usda", paths)
+        self.assertFalse(any(p.startswith("test/testFooBar.testenv/") for p in paths), paths)
+        review = state.read_json(world.clone, TAG, "review")["review"]
+        self.assertTrue(any("test/data/testFooBar/b.usda" in item for item in review), review)
+
     def test_edit_of_a_file_moved_below_rename_similarity_is_auto_resolved(self):
         world = FakeWorld(self.tmp, {"headers-edit"})
         sync.sync(world.m, TAG, ["pxr-foo"])

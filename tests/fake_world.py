@@ -203,6 +203,8 @@ def upstream_tree(scenarios: frozenset[str] = frozenset(), *, extra_libs: bool =
         foo + "bar.h": BAR_H, foo + "bar.cpp": BAR_CPP, foo + "old.h": OLD_H,
         foo + "module.cpp": MODULE_CPP, foo + "testenv/testFooBar.py": TEST_PY,
         foo + "typeHeaders.h": TYPE_HEADERS_H, foo + "tool.py": "print(1)\n",
+        foo + "testenv/testFooBar.testenv/a.usda": "#usda 1.0\n",
+        foo + "testenv/testFooBar.testenv/baseline/a.usda": "#usda 1.0\n",
     }
     if "upstream-edit" in scenarios:
         files[foo + "bar.cpp"] = files[foo + "bar.cpp"].replace("return 1", "return 2")
@@ -217,6 +219,8 @@ def upstream_tree(scenarios: frozenset[str] = frozenset(), *, extra_libs: bool =
         files[foo + "baz.h"] = LICENSE + '#include "pxr/pxr.h"\n'
     if "new-test" in scenarios:
         files[foo + "testenv/testFooNew.py"] = TEST_PY
+    if "new-data" in scenarios:
+        files[foo + "testenv/testFooBar.testenv/b.usda"] = "#usda 1.0\n"
     if "headers-edit" in scenarios:
         files[foo + "typeHeaders.h"] += '#include "pxr/base/foo/type20.h"\n'
     if "tool-edit" in scenarios:
@@ -324,9 +328,9 @@ class FakeWorld:
         self.m = manifest.load(self.manifest_path)
         self.origin = init(tmp / "remotes" / "pxr-foo.git", bare=True)
         self.clone = self.workspace / "pxr-foo"
-        self._build(with_fix)
+        self._build(with_fix, frozenset(scenarios))
 
-    def _build(self, with_fix: bool) -> None:
+    def _build(self, with_fix: bool, scenarios: frozenset[str]) -> None:
         clone = init(self.clone)
         mirror = upstream.ensure_mirror(self.m)
         scratch = upstream.filter_subtree(mirror, "v26.08", "pxr/base/foo", self.m.state_dir / "tmp")
@@ -340,6 +344,9 @@ class FakeWorld:
             sh_git(clone, "mv", path, target)
             (clone / target).write_bytes(transform.transform_bytes(data, "foo"))
         commit(clone, {"NOTICE.txt": NOTICE, "src/pxr/foo/pxr.h.in": PXR_H_IN}, RESTRUCTURE_MESSAGE)
+        if "new-data" in scenarios:
+            (clone / "test/data").mkdir(parents=True)
+            sh_git(clone, "mv", "test/testFooBar.testenv", "test/data/testFooBar")
         commit(clone, config_files("v26.08"), "Add minimal release configuration.")
         if with_fix:
             bar = clone / "src/pxr/foo/bar.h"

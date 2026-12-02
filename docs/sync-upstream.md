@@ -28,6 +28,9 @@
    refuses any other change to the commit structure.
 3. Review the "For review" items: register new upstream files in CMake
    (fixup of `Add minimal release configuration.`), confirm empty commits.
+   New upstream files are placed where Restructure moves their siblings;
+   when a later Untwine commit moves that whole directory (sdf's test data
+   into `test/data/`), the file follows in a fixup of that commit.
 4. `./untwine push-prs`. Review each PR: the commit mapping, the range diff
    of Untwine commits, and the version changes. CI runs on the exact commits
    that `main` will become.

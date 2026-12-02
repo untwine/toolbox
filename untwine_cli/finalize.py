@@ -8,11 +8,12 @@ from . import gitutil, replay, state, transform, upstream, verify, versions
 from .manifest import Manifest, Repo
 
 
-def place_new_files(m: Manifest, repo: Repo, tag: str, worktree: Path, pathmap: transform.PathMap) -> list[str]:
+def place_new_files(m: Manifest, repo: Repo, tag: str, worktree: Path,
+                    pathmap: transform.PathMap) -> tuple[list[str], list[str]]:
     clone = m.repo_path(repo.name)
     new = gitutil.paths(clone, state.ref(tag, "upstream")) - gitutil.paths(clone, state.ref(tag, "old-open-usd"))
     present = gitutil.paths(worktree, "HEAD")
-    items = []
+    items, placed = [], []
     for upstream_path in sorted(new):
         target, how = pathmap.standalone(upstream_path)
         if upstream_path in present and target != upstream_path:
@@ -25,6 +26,54 @@ def place_new_files(m: Manifest, repo: Repo, tag: str, worktree: Path, pathmap: 
             destination.write_bytes(transform.transform_bytes(data, repo.lib, special=repo.kind == "special"))
             gitutil.run(worktree, "add", "--", target)
         items.append(f"new upstream file {upstream_path} placed at {target} ({how}); register it in CMake if needed")
+        placed.append(target)
+    return items, placed
+
+
+def _moved_directory(worktree: Path, commit: str, directory: str) -> str | None:
+    """Where `commit` moves every file below `directory`, each keeping its relative path, or None."""
+    prefix = directory + "/"
+    before = [p for p in gitutil.paths(worktree, f"{commit}^") if p.startswith(prefix)]
+    if not before or any(p.startswith(prefix) for p in gitutil.paths(worktree, commit)):
+        return None
+    fields = gitutil.git(worktree, "diff", "-M", "-l0", "--name-status", "-z", f"{commit}^", commit).split("\0")
+    renames, i = {}, 0
+    while i < len(fields) and fields[i]:
+        if fields[i].startswith(("R", "C")):
+            renames[fields[i + 1]] = fields[i + 2]
+            i += 3
+        else:
+            i += 2
+    destinations = set()
+    for path in before:
+        rel, moved = path[len(prefix):], renames.get(path)
+        if moved is None or not moved.endswith("/" + rel):
+            return None
+        destinations.add(moved[:-len(rel) - 1])
+    return destinations.pop() if len(destinations) == 1 else None
+
+
+def follow_directory_moves(worktree: Path, base: str, placed: list[str]) -> list[str]:
+    """Move placed files along with directories that later Untwine commits move whole, as fixups of those commits."""
+    commits = gitutil.git(worktree, "rev-list", "--reverse", "--grep=^fixup! ", "--invert-grep", f"{base}..HEAD").split()
+    present = gitutil.paths(worktree, "HEAD")
+    current, items = {path: path for path in placed if path in present}, []
+    for commit in commits[1:]:  # after Restructure
+        moves = {}
+        for directory in sorted({str(Path(p).parent) for p in current.values()}):
+            destination = _moved_directory(worktree, commit, directory)
+            if destination:
+                moves.update({p: destination + p[len(directory):]
+                              for p in current.values() if str(Path(p).parent) == directory})
+        if not moves:
+            continue
+        for source, target in moves.items():
+            (worktree / target).parent.mkdir(parents=True, exist_ok=True)
+            gitutil.run(worktree, "mv", "--", source, target)
+        gitutil.run(worktree, "commit", "--quiet", f"--fixup={commit}")
+        subject = gitutil.git(worktree, "log", "-1", "--format=%s", commit)
+        items += [f"new upstream file {s} moved to {t} with '{subject}', which moves its directory" for s, t in moves.items()]
+        current = {k: moves.get(v, v) for k, v in current.items()}
     return items
 
 
@@ -62,7 +111,9 @@ def _squash_and_annotate(worktree: Path, clone: Path, tag: str, base: str) -> li
     notes = [state.read_note(clone, tag, c) for c in gitutil.git(clone, "rev-list", "--reverse", f"{base}..{anchor}").split()]
     subjects = gitutil.git(worktree, "log", "--reverse", "--format=%s", f"{base}..HEAD").splitlines()
     if any(s.startswith(("fixup! ", "amend! ", "squash! ")) for s in subjects):
-        proc = gitutil.run(worktree, "rebase", "--quiet", "--interactive", "--autosquash", base, check=False)
+        # Placed files already follow our directory moves; git's guesses would conflict.
+        proc = gitutil.run(worktree, "-c", "merge.directoryRenames=false", "rebase", "--quiet", "--interactive",
+                           "--autosquash", base, check=False)
         if proc.returncode != 0:
             gitutil.run(worktree, "rebase", "--abort", check=False)
             return ["autosquash failed and was aborted: a fixup conflicts with a later commit; "
@@ -101,9 +152,11 @@ def finalize(m: Manifest, repo: Repo, tag: str) -> None:
     base = state.sync_open_usd(tag)
     attention: list[str] = []
     review: list[str] = []
-    review += place_new_files(m, repo, tag, worktree, replay.path_map(m, repo, tag))
+    placed_items, placed = place_new_files(m, repo, tag, worktree, replay.path_map(m, repo, tag))
+    review += placed_items
     if not gitutil.ok(worktree, "diff", "--cached", "--quiet"):
         _fixup(worktree, base, verify.RESTRUCTURE.format(lib=repo.lib))
+    review += follow_directory_moves(worktree, base, placed)
     if repo.kind == "library":
         extra_attention, extra_review = dependency_items(m, repo, tag)
         attention += extra_attention
