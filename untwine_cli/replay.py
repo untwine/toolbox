@@ -142,7 +142,8 @@ def replay(m: Manifest, repo: Repo, tag: str) -> bool:
     pathmap = None
     for source in todo:
         _start_pick(clone, worktree, tag, source)
-        proc = gitutil.run(worktree, "cherry-pick", source, check=False)
+        # New upstream files stay at their upstream path; finalize places them.
+        proc = gitutil.run(worktree, "-c", "merge.directoryRenames=false", "cherry-pick", source, check=False)
         if proc.returncode == 0:
             _record(clone, tag, gitutil.rev(worktree, "HEAD"), state.Note(source, "clean"))
             continue

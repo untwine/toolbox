@@ -17,6 +17,15 @@ class SyncTest(TempTest):
         self.assertEqual(status.state, "verified", status.attention)
         self.assertEqual(gitutil.rev(world.clone, "main"), gitutil.rev(world.clone, "origin/main"))
 
+    def test_new_file_in_a_renamed_directory_is_placed(self):
+        world = FakeWorld(self.tmp, {"new-test"})
+        sync.sync(world.m, TAG, ["pxr-foo"])
+        status = state.local_status(world.m, TAG, "pxr-foo")
+        self.assertEqual(status.state, "verified", status.attention)
+        paths = gitutil.paths(world.clone, state.sync_branch(TAG))
+        self.assertIn("test/testFooNew.py", paths)
+        self.assertNotIn("testenv/testFooNew.py", paths)
+
     def test_rerun_is_idempotent(self):
         world = FakeWorld(self.tmp, {"upstream-edit"})
         sync.sync(world.m, TAG, ["pxr-foo"])

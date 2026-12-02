@@ -192,6 +192,7 @@ RESTRUCTURE_MESSAGE = textwrap.dedent("""\
 NOTICE = ("Copyright Pixar.\n\nThis repository is a modified, standalone redistribution of the 'foo'\n"
           "library from Pixar's OpenUSD, restructured for independent building and\n"
           "packaging. See the git history for details of the changes made.\n")
+TYPE_HEADERS_H = LICENSE + "".join(f'#include "pxr/base/foo/type{i}.h"\n' for i in range(20))
 PXR_H_IN = "#ifndef PXR_FOO_PXR_H\n#define PXR_FOO_PXR_H\n#include <pxr/arch/pxr.h>\n#endif\n"
 
 
@@ -201,6 +202,7 @@ def upstream_tree(scenarios: frozenset[str] = frozenset(), *, extra_libs: bool =
         "pxr/base/arch/CMakeLists.txt": ARCH_CMAKE, foo + "CMakeLists.txt": CMAKE,
         foo + "bar.h": BAR_H, foo + "bar.cpp": BAR_CPP, foo + "old.h": OLD_H,
         foo + "module.cpp": MODULE_CPP, foo + "testenv/testFooBar.py": TEST_PY,
+        foo + "typeHeaders.h": TYPE_HEADERS_H,
     }
     if "upstream-edit" in scenarios:
         files[foo + "bar.cpp"] = files[foo + "bar.cpp"].replace("return 1", "return 2")
@@ -213,6 +215,8 @@ def upstream_tree(scenarios: frozenset[str] = frozenset(), *, extra_libs: bool =
         files[foo + "bar.h"] = files[foo + "bar.h"].replace("int FooBar();", "int FooBar() noexcept;")
     if "new-file" in scenarios:
         files[foo + "baz.h"] = LICENSE + '#include "pxr/pxr.h"\n'
+    if "new-test" in scenarios:
+        files[foo + "testenv/testFooNew.py"] = TEST_PY
     if "dep-change" in scenarios:
         files[foo + "CMakeLists.txt"] = CMAKE.replace("        arch\n", "        arch\n        tf\n")
     if "delete" in scenarios:
