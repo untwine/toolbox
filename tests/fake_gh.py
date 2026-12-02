@@ -17,38 +17,28 @@ class FakeGh:
     def __init__(self, origins: dict[str, Path], root: Path | None = None):
         self.origins = origins
         self.root = root
-        self.prs: dict[int, dict] = {}
+        self.runs: list[dict] = []
         self.check_state = "pass"
 
     def _head(self, repo: str, branch: str) -> str | None:
         out = sh_git(self.origins[repo], "for-each-ref", "--format=%(objectname)", f"refs/heads/{branch}")
         return out or None
 
-    def _view(self, pr: dict) -> dict:
-        return {"number": pr["number"], "url": pr["url"], "state": pr["state"],
-                "headRefOid": self._head(pr["repo"], pr["head"]) or pr["last_oid"]}
-
     def __call__(self, args: list[str], input: str | None = None):
         value = lambda flag: args[args.index(flag) + 1]  # noqa: E731
         if args[:2] == ["auth", "status"]:
             return _done(args)
-        if args[:2] == ["pr", "list"]:
-            prs = [self._view(p) for p in self.prs.values() if p["repo"] == value("--repo") and p["head"] == value("--head")]
-            return _done(args, json.dumps(prs))
-        if args[:2] == ["pr", "create"]:
-            number = len(self.prs) + 1
+        if args[:2] == ["workflow", "run"]:
             repo = value("--repo")
-            self.prs[number] = {"number": number, "repo": repo, "head": value("--head"), "base": value("--base"),
-                                "title": value("--title"), "body": input, "state": "OPEN",
-                                "url": f"https://github.com/{repo}/pull/{number}",
-                                "last_oid": self._head(repo, value("--head"))}
-            return _done(args, self.prs[number]["url"])
-        if args[:2] == ["pr", "edit"]:
-            pr = self.prs[int(args[2])]
-            pr.update(title=value("--title"), body=input)
+            self.runs.append({"repo": repo, "workflow": args[2], "ref": value("--ref"),
+                              "sha": self._head(repo, value("--ref"))})
             return _done(args)
-        if args[:2] == ["pr", "checks"]:
-            return _done(args, json.dumps([{"bucket": self.check_state}]))
+        if args[:2] == ["run", "list"]:
+            runs = [r for r in self.runs if (r["repo"], r["workflow"], r["sha"]) ==
+                    (value("--repo"), value("--workflow"), value("--commit"))]
+            states = {"pass": ("completed", "success"), "fail": ("completed", "failure"), "pending": ("in_progress", "")}
+            status, conclusion = states[self.check_state]
+            return _done(args, json.dumps([{"status": status, "conclusion": conclusion} for _ in runs[-1:]]))
         if args[:2] == ["repo", "create"]:
             slug = args[2]
             if slug in self.origins:

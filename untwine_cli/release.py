@@ -1,4 +1,4 @@
-"""Remote steps of a release: push-prs and promote."""
+"""Remote steps of a release, one repository at a time: push-ci and promote."""
 
 from __future__ import annotations
 
@@ -20,39 +20,66 @@ def _assert_no_ai_attribution(m: Manifest, tag: str, repo: manifest.Repo) -> Non
         raise UntwineError(f"{repo.name}: AI attribution in commits: " + "; ".join(f.message for f in findings))
 
 
-def push_prs(m: Manifest, tag: str, names: list[str], *, confirm: Confirm) -> list[str]:
-    repos = [r for r in manifest.selected(m, names) if m.repo_path(r.name).is_dir()
-             and state.local_status(m, tag, r.name).state != "pending"]
-    reports = [report.collect(m, tag, r.name) for r in repos]
-    not_ready = [f"{r.name}: {r.status.state}" for r in reports if r.status.state != "verified"]
-    if not_ready:
-        raise UntwineError("only verified repositories can be pushed:\n  " + "\n  ".join(not_ready))
-    for repo in repos:
-        _assert_no_ai_attribution(m, tag, repo)
-    pushes = {r.name: _push(m, tag, r.name) for r in repos}
-    lines = [f"{github.slug(m, name)}: {branch} {(old or 'new')[:12]} -> {new[:12]}, then open or update its PR"
-             for name, (branch, new, old, _) in pushes.items()]
-    if not repos or not confirm(lines):
+CI_WORKFLOWS = ("linux.yml", "macos.yml", "windows.yml")
+
+
+def ci_workflows(m: Manifest, tag: str, name: str) -> list[str]:
+    paths = gitutil.paths(m.repo_path(name), state.sync_branch(tag))
+    return [w for w in CI_WORKFLOWS if f".github/workflows/{w}" in paths]
+
+
+def ci_state(m: Manifest, tag: str, name: str) -> str | None:
+    """CI of the pushed sync tip: None until push-ci, 'pass' when the repository has no CI workflow."""
+    clone = m.repo_path(name)
+    tip = gitutil.rev(clone, state.sync_branch(tag))
+    if not tip or gitutil.rev(clone, state.ref(tag, "pushed-main")) != tip:
+        return None
+    states = {github.run_state(github.slug(m, name), w, tip) for w in ci_workflows(m, tag, name)}
+    for result in ("fail", "pending", "none"):
+        if result in states:
+            return result
+    return "pass"
+
+
+def _unpromoted_deps(m: Manifest, tag: str, repo: manifest.Repo) -> list[str]:
+    names = [f"pxr-{dep}" for dep in (*repo.deps, *repo.test_deps)]
+    return [n for n in names if _in_release(m, tag, n) and not gitutil.ref_exists(m.repo_path(n), state.ref(tag, "promoted"))]
+
+
+def push_ci(m: Manifest, tag: str, name: str, *, confirm: Confirm) -> list[str]:
+    """Push one repository's sync branch and run its CI there; returns the workflows started."""
+    [repo] = manifest.selected(m, [name])
+    clone = m.repo_path(repo.name)
+    status = state.local_status(m, tag, repo.name)
+    if status.state != "verified":
+        raise UntwineError(f"{repo.name}: only a verified repository can be pushed (status is {status.state})")
+    _assert_no_ai_attribution(m, tag, repo)
+    waiting = _unpromoted_deps(m, tag, repo)
+    if waiting:
+        raise UntwineError(f"{repo.name}: promote and publish {', '.join(waiting)} first")
+    branch, new, old, recorded = _push(m, tag, repo.name)
+    workflows = ci_workflows(m, tag, repo.name)
+    lines = [f"{github.slug(m, repo.name)}: {branch} {(old or 'new')[:12]} -> {new[:12]}, then run "
+             + (", ".join(workflows) or "no CI workflow")]
+    deps = [f"pxr-{d}" for d in (*repo.deps, *repo.test_deps) if _in_release(m, tag, f"pxr-{d}")]
+    if deps and workflows:
+        lines.append(f"CI builds against the Conan packages of {', '.join(deps)}: "
+                     f"are they published at {manifest.version_forms(tag)[1]}?")
+    if not confirm(lines):
         return []
-    urls = []
-    for repo, rep in zip(repos, reports):
-        clone = m.repo_path(repo.name)
-        branch, new, old, recorded = pushes[repo.name]
-        proc = gitutil.run(clone, "push", "--quiet", f"--force-with-lease=refs/heads/{branch}:{old or ''}",
-                           "origin", f"{new}:refs/heads/{branch}", check=False)
-        if proc.returncode != 0:
-            raise UntwineError(f"{repo.name}: the remote sync branch changed since the last push-prs (a commit "
-                               "pushed to the PR?); fetch and review it before pushing again: "
-                               + proc.stderr.decode(errors="replace").strip())
-        gitutil.run(clone, "update-ref", recorded, new)
-        pr = github.upsert_pr(github.slug(m, repo.name), head=state.sync_branch(tag), base="main",
-                              title=f"Sync {repo.name} to OpenUSD {tag}", body=report.pr_body(rep, m, tag))
-        urls.append(f"{repo.name}: {pr['url']}")
-    return urls
+    proc = gitutil.run(clone, "push", "--quiet", f"--force-with-lease=refs/heads/{branch}:{old or ''}",
+                       "origin", f"{new}:refs/heads/{branch}", check=False)
+    if proc.returncode != 0:
+        raise UntwineError(f"{repo.name}: the remote sync branch changed since the last push-ci; "
+                           "fetch and review it before pushing again: " + proc.stderr.decode(errors="replace").strip())
+    gitutil.run(clone, "update-ref", recorded, new)
+    for workflow in workflows:
+        github.dispatch(github.slug(m, repo.name), workflow, branch)
+    return workflows
 
 
 def _push(m: Manifest, tag: str, name: str) -> tuple[str, str, str | None, str]:
-    """(branch, local sha, sha last pushed by push-prs, ref recording it) for the sync branch.
+    """(branch, local sha, sha last pushed by push-ci, ref recording it) for the sync branch.
 
     The filtered open-usd history needs no review; promote pushes it straight to open-usd.
     """
@@ -72,19 +99,14 @@ def promote_problem(m: Manifest, tag: str, repo: manifest.Repo) -> str | None:
         return "already promoted"
     if status.state != "verified":
         return f"status is {status.state}"
-    for dep in (*repo.deps, *repo.test_deps):
-        name = f"pxr-{dep}"
-        if _in_release(m, tag, name) and not gitutil.ref_exists(m.repo_path(name), state.ref(tag, "promoted")):
-            return f"dependency {name} is not promoted yet"
-    repo_slug = github.slug(m, repo.name)
-    pr = github.find_pr(repo_slug, state.sync_branch(tag))
-    if not pr or pr["state"] != "OPEN":
-        return "no open PR; run push-prs"
-    if pr["headRefOid"] != status.tip:
-        return "PR head does not match the local sync branch; run push-prs"
-    checks = github.checks(repo_slug, pr["number"])
+    waiting = _unpromoted_deps(m, tag, repo)
+    if waiting:
+        return f"dependency {waiting[0]} is not promoted yet"
+    checks = ci_state(m, tag, repo.name)
+    if checks is None:
+        return "the sync branch is not pushed at its current tip; run push-ci"
     if checks != "pass":
-        return f"CI checks are {checks}"
+        return f"CI is {checks}"
     gitutil.run(clone, "fetch", "--quiet", "origin")
     for name, branch in (("old-main", "main"), ("old-open-usd", "open-usd")):
         recorded = gitutil.rev(clone, state.ref(tag, name))
@@ -157,42 +179,28 @@ def write_release(m: Manifest, tag: str) -> Path:
     return target
 
 
-def promote(m: Manifest, tag: str, names: list[str], *, confirm: Confirm, out: Callable[[str], None] = print) -> list[str]:
-    done: list[str] = []
-    for level in manifest.levels(m):
-        batch = [m.repos[n] for n in level if m.repos[n].kind != "support" and (not names or n in names)
-                 and _in_release(m, tag, n)]
-        for repo in batch:
-            clone = m.repo_path(repo.name)
-            if gitutil.ref_exists(clone, state.ref(tag, "promoted")) and not gitutil.ref_exists(clone, state.ref(tag, "completed")):
-                _try_complete(m, tag, repo, out)
-        ready = []
-        for repo in batch:
-            problem = promote_problem(m, tag, repo)
-            if problem:
-                if problem != "already promoted":
-                    out(f"skip {repo.name}: {problem}")
-            else:
-                ready.append(repo)
-        if not ready:
-            continue
-        lines = [f"{github.slug(m, r.name)}: main -> {gitutil.rev(m.repo_path(r.name), state.sync_branch(tag))[:12]}, "
-                 f"open-usd -> {gitutil.rev(m.repo_path(r.name), state.sync_open_usd(tag))[:12]} "
-                 "(force-with-lease on the recorded tips)" for r in ready]
-        if not confirm(lines):
-            return done
-        for repo in ready:
-            try:
-                _promote_one(m, tag, repo)
-            except UntwineError as exc:
-                out(f"skip {repo.name}: push failed: {exc}")
-                continue
-            done.append(repo.name)
-            _try_complete(m, tag, repo, out)
+def promote(m: Manifest, tag: str, name: str, *, confirm: Confirm, out: Callable[[str], None] = print) -> bool:
+    """Move one repository's main and open-usd to its sync branches once its CI passed."""
+    [repo] = manifest.selected(m, [name])
+    clone = m.repo_path(repo.name)
+    if not _in_release(m, tag, repo.name):
+        raise UntwineError(f"{repo.name} is not part of the {tag} release")
+    if gitutil.ref_exists(clone, state.ref(tag, "promoted")) and not gitutil.ref_exists(clone, state.ref(tag, "completed")):
+        _try_complete(m, tag, repo, out)
+    problem = promote_problem(m, tag, repo)
+    if problem:
+        out(f"skip {repo.name}: {problem}")
+        return False
+    lines = [f"{github.slug(m, repo.name)}: main -> {gitutil.rev(clone, state.sync_branch(tag))[:12]}, "
+             f"open-usd -> {gitutil.rev(clone, state.sync_open_usd(tag))[:12]} (force-with-lease on the recorded tips)"]
+    if not confirm(lines):
+        return False
+    _promote_one(m, tag, repo)
+    _try_complete(m, tag, repo, out)
     members = [r.name for r in m.libraries() if _in_release(m, tag, r.name)]
-    if members and all(gitutil.ref_exists(m.repo_path(n), state.ref(tag, "promoted")) for n in members):
+    if all(gitutil.ref_exists(m.repo_path(n), state.ref(tag, "promoted")) for n in members):
         out(f"release complete: wrote {write_release(m, tag)} and recorded {tag} in untwine.toml; commit both")
         work = m.state_dir / "work" / tag
         if work.is_dir() and not any(work.iterdir()):
             work.rmdir()
-    return done
+    return True

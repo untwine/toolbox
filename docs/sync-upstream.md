@@ -31,14 +31,20 @@
    New upstream files are placed where Restructure moves their siblings;
    when a later Untwine commit moves that whole directory (sdf's test data
    into `test/data/`), the file follows in a fixup of that commit.
-4. `./untwine push-prs`. Review each PR: the commit mapping, the range diff
-   of Untwine commits, and the version changes. CI runs on the exact commits
-   that `main` will become. `open-usd` gets no PR: it is the filtered
-   upstream history, which promote pushes as is.
-5. CI for a repository with `pxr-*` dependencies can only pass once those
-   dependencies are published at the new version. Promote level by level:
-   `./untwine promote`, publish the promoted level yourself (`conan.yml`,
-   then `pypi.yml` once you are sure: PyPI never lets a version be replaced),
-   re-run CI on the next level's PRs, promote again.
+4. Review each repository with `./untwine status <repo> --diff`: the commit
+   mapping, the range diff of Untwine commits, and the version changes.
+5. Release one repository at a time, in level order, never in bulk: CI
+   builds against the Conan packages of the `pxr-*` dependencies, so each
+   must be published at the new version before its dependents run CI.
+   * `./untwine push-ci <repo>` pushes the sync branch and runs the CI
+     workflows on it: CI tests the exact commits that `main` will become.
+     It refuses until the dependencies are promoted, and asks whether they
+     are published. `open-usd` is not pushed: it is the filtered upstream
+     history, which promote pushes as is.
+   * `./untwine promote <repo>` moves `main` and `open-usd` once that CI
+     passed.
+   * Publish the repository yourself (`conan.yml`, then `pypi.yml` once you
+     are sure: PyPI never lets a version be replaced) before pushing its
+     dependents.
 6. When the last repository is promoted, commit `releases/v26.11.md` and the
    updated `untwine.toml`.

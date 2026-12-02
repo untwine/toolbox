@@ -35,37 +35,20 @@ def slug(m: Manifest, repo_name: str) -> str:
     return f"{m.github_org}/{repo_name}"
 
 
-def find_pr(repo_slug: str, head: str) -> dict | None:
-    out = _call(["pr", "list", "--repo", repo_slug, "--head", head, "--state", "all",
-                 "--json", "number,url,state,headRefOid"])
-    prs = json.loads(out or "[]")
-    return ([p for p in prs if p["state"] == "OPEN"] or prs or [None])[0]
+def dispatch(repo_slug: str, workflow: str, ref: str) -> None:
+    _call(["workflow", "run", workflow, "--repo", repo_slug, "--ref", ref])
 
 
-def upsert_pr(repo_slug: str, *, head: str, base: str, title: str, body: str) -> dict:
-    existing = find_pr(repo_slug, head)
-    if existing and existing["state"] == "OPEN":
-        _call(["pr", "edit", str(existing["number"]), "--repo", repo_slug, "--title", title, "--body-file", "-"], body)
-    else:
-        _call(["pr", "create", "--repo", repo_slug, "--head", head, "--base", base, "--title", title,
-               "--body-file", "-"], body)
-    pr = find_pr(repo_slug, head)
-    if pr is None:
-        raise GitHubError(f"PR for {head} on {repo_slug} not found after creating it")
-    return pr
-
-
-def checks(repo_slug: str, number: int) -> str:
-    proc = _gh(["pr", "checks", str(number), "--repo", repo_slug, "--json", "bucket"])
-    try:
-        buckets = {c["bucket"] for c in json.loads(proc.stdout or "[]")}
-    except json.JSONDecodeError:
+def run_state(repo_slug: str, workflow: str, sha: str) -> str:
+    """'pass', 'fail', 'pending' or 'none' for the latest run of `workflow` on commit `sha`."""
+    out = _call(["run", "list", "--repo", repo_slug, "--workflow", workflow, "--commit", sha, "--limit", "1",
+                 "--json", "status,conclusion"])
+    runs = json.loads(out or "[]")
+    if not runs:
         return "none"
-    if not buckets:
-        return "none"
-    if buckets & {"fail", "cancel"}:
-        return "fail"
-    return "pending" if "pending" in buckets else "pass"
+    if runs[0]["status"] != "completed":
+        return "pending"
+    return "pass" if runs[0]["conclusion"] == "success" else "fail"
 
 
 def create_repo(repo_slug: str, description: str) -> str:

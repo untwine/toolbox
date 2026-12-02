@@ -17,18 +17,18 @@ class PromoteTest(TempTest):
         self.gh = FakeGh({"untwine/pxr-foo": self.world.origin})
         self.enterContext(mock.patch("untwine_cli.github._gh", self.gh))
         sync.sync(self.world.m, TAG, ["pxr-foo"])
-        release.push_prs(self.world.m, TAG, [], confirm=lambda lines: True)
+        release.push_ci(self.world.m, TAG, "pxr-foo", confirm=lambda lines: True)
         self.tip = gitutil.rev(self.world.clone, state.sync_branch(TAG))
         self.usd = gitutil.rev(self.world.clone, state.sync_open_usd(TAG))
 
     def promote(self):
         out = io.StringIO()
-        done = release.promote(self.world.m, TAG, [], confirm=lambda lines: True, out=lambda s: out.write(s + "\n"))
+        done = release.promote(self.world.m, TAG, "pxr-foo", confirm=lambda lines: True, out=lambda s: out.write(s + "\n"))
         return done, out.getvalue()
 
     def test_promote(self):
         done, _ = self.promote()
-        self.assertEqual(done, ["pxr-foo"])
+        self.assertTrue(done)
         origin = self.world.origin
         self.assertEqual(sh_git(origin, "rev-parse", "refs/heads/main"), self.tip)
         self.assertEqual(sh_git(origin, "rev-parse", "refs/heads/open-usd"), self.usd)
@@ -43,8 +43,14 @@ class PromoteTest(TempTest):
     def test_refuses_failing_checks(self):
         self.gh.check_state = "fail"
         done, out = self.promote()
-        self.assertEqual(done, [])
-        self.assertIn("CI checks are fail", out)
+        self.assertFalse(done)
+        self.assertIn("CI is fail", out)
+
+    def test_refuses_running_checks(self):
+        self.gh.check_state = "pending"
+        done, out = self.promote()
+        self.assertFalse(done)
+        self.assertIn("CI is pending", out)
 
     def test_refuses_when_origin_moved(self):
         other = self.tmp / "other"
@@ -52,19 +58,19 @@ class PromoteTest(TempTest):
         commit(other, {"x": "1\n"}, "Someone else pushed.")
         sh_git(other, "push", "-q", "origin", "main")
         done, out = self.promote()
-        self.assertEqual(done, [])
+        self.assertFalse(done)
         self.assertIn("origin/main moved", out)
         self.assertNotEqual(sh_git(self.world.origin, "rev-parse", "refs/heads/main"), self.tip)
 
-    def test_refuses_stale_pr(self):
+    def test_refuses_a_tip_that_was_not_pushed(self):
         wt = state.worktree_path(self.world.m, TAG, "pxr-foo")
         target = gitutil.git(wt, "log", "--format=%H", "--grep=^Add minimal", f"{state.sync_open_usd(TAG)}..HEAD")
         (wt / "README.md").write_text("edited\n")
         sh_git(wt, "commit", "-q", "-a", f"--fixup={target}")
         sync.sync(self.world.m, TAG, ["pxr-foo"])
         done, out = self.promote()
-        self.assertEqual(done, [])
-        self.assertIn("run push-prs", out)
+        self.assertFalse(done)
+        self.assertIn("run push-ci", out)
 
     def test_discard_refused_after_promote(self):
         self.promote()

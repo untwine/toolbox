@@ -35,19 +35,18 @@ class ReportTest(TempTest):
         self.assertIn("transform(old upstream)", text)
         self.assertIn("baz.h", text)
 
-    def test_pr_body(self):
-        body = report.pr_body(self.report, self.world.m, TAG)
-        self.assertIn("## Commit mapping", body)
-        self.assertIn("## Range diff of Untwine commits", body)
-        self.assertIn("## Version changes", body)
-        self.assertIn("- new upstream file baz.h", body)
-        self.assertNotIn("- [ ]", body)
-        self.assertIn("0.26.11", body)
+    def test_detail_with_diffs(self):
+        self.assertNotIn("Range diff", report.detail(self.report, self.world.m, TAG))
+        text = report.detail(self.report, self.world.m, TAG, diffs=True)
+        self.assertIn("Range diff of Untwine commits:", text)
+        self.assertIn("Version changes:", text)
+        self.assertIn("0.26.11", text)
 
     def test_cli_status(self):
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(cli.main(["--manifest", str(self.world.manifest_path), "status", "--no-github"]), 0)
-            self.assertEqual(cli.main(["--manifest", str(self.world.manifest_path), "status", "pxr-foo", "--no-github"]), 0)
+            self.assertEqual(cli.main(["--manifest", str(self.world.manifest_path), "status", "pxr-foo", "--no-github", "--diff"]), 0)
         self.assertIn("3 (2/1/0/0)", out.getvalue())
         self.assertIn("Untwine commits:", out.getvalue())
+        self.assertIn("Range diff of Untwine commits:", out.getvalue())

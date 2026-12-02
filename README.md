@@ -20,10 +20,10 @@ one (see `workspace` in `untwine.toml`).
 ./untwine verify [repos] [--diff]       conformance checks, read-only
 ./untwine sync v26.11 [repos]           prepare a release in isolated worktrees
 ./untwine sync v26.11 --dry-run         same, then discard everything
-./untwine status [repo]                 cross-repo table, or one repo in detail
+./untwine status [repo] [--diff]        cross-repo table, or one repo in detail
 ./untwine resolve <repo>                continue after fixing a stopped conflict
-./untwine push-prs [repos]              push sync branches and open PRs (asks first)
-./untwine promote [repos]               move main/open-usd to the reviewed PR heads (asks first)
+./untwine push-ci <repo>                push one sync branch and run its CI (asks first)
+./untwine promote <repo>                move its main/open-usd once CI passed (asks first)
 ./untwine discard v26.11 [repos]        throw a release attempt away
 ./untwine add <lib>                     create ../pxr-<lib> from OpenUSD (local only)
 ./untwine publish-repo pxr-<lib>        create its GitHub repository and push (asks first)

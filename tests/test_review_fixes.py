@@ -47,11 +47,11 @@ class ReviewFixesTest(TempTest):
                 sync.sync(world.m, TAG, ["pxr-foo"])
         self.assertNotEqual(state.local_status(world.m, TAG, "pxr-foo").state, "verified")
 
-    def test_push_prs_does_not_overwrite_remote_commits(self):
+    def test_push_ci_does_not_overwrite_remote_commits(self):
         world = self.world()
         sync.sync(world.m, TAG, ["pxr-foo"])
         lines = []
-        release.push_prs(world.m, TAG, [], confirm=lambda l: lines.extend(l) or True)
+        release.push_ci(world.m, TAG, "pxr-foo", confirm=lambda l: lines.extend(l) or True)
         tip = gitutil.rev(world.clone, state.sync_branch(TAG))
         self.assertTrue(any(tip[:12] in line for line in lines))
         reviewer = self.tmp / "reviewer"
@@ -62,36 +62,36 @@ class ReviewFixesTest(TempTest):
         fixup(state.worktree_path(world.m, TAG, "pxr-foo"), "Add minimal", "README.md", "Built", "Made")
         sync.sync(world.m, TAG, ["pxr-foo"])
         with self.assertRaises(UntwineError):
-            release.push_prs(world.m, TAG, [], confirm=lambda l: True)
+            release.push_ci(world.m, TAG, "pxr-foo", confirm=lambda l: True)
         self.assertEqual(sh_git(world.origin, "rev-parse", f"refs/heads/{state.sync_branch(TAG)}"), theirs)
 
     def test_promote_keeps_local_commits(self):
         world = self.world()
         sync.sync(world.m, TAG, ["pxr-foo"])
-        release.push_prs(world.m, TAG, [], confirm=lambda l: True)
+        release.push_ci(world.m, TAG, "pxr-foo", confirm=lambda l: True)
         hotfix = commit(world.clone, {"hotfix.txt": "x\n"}, "Local hotfix.")
         out = io.StringIO()
-        done = release.promote(world.m, TAG, [], confirm=lambda l: True, out=lambda s: out.write(s + "\n"))
-        self.assertEqual(done, [])
+        done = release.promote(world.m, TAG, "pxr-foo", confirm=lambda l: True, out=lambda s: out.write(s + "\n"))
+        self.assertFalse(done)
         self.assertIn("local main", out.getvalue())
         self.assertTrue(gitutil.is_ancestor(world.clone, hotfix, "main"))
 
     def test_promote_completes_after_a_cleanup_failure(self):
         world = self.world()
         sync.sync(world.m, TAG, ["pxr-foo"])
-        release.push_prs(world.m, TAG, [], confirm=lambda l: True)
+        release.push_ci(world.m, TAG, "pxr-foo", confirm=lambda l: True)
         hook = world.origin / "hooks" / "pre-receive"
         hook.write_text("#!/bin/sh\nwhile read old new ref; do\n"
                         "  case \"$new\" in 0000000000000000000000000000000000000000) exit 1;; esac\ndone\n")
         hook.chmod(0o755)
         out = io.StringIO()
-        done = release.promote(world.m, TAG, [], confirm=lambda l: True, out=lambda s: out.write(s + "\n"))
-        self.assertEqual(done, ["pxr-foo"])
+        done = release.promote(world.m, TAG, "pxr-foo", confirm=lambda l: True, out=lambda s: out.write(s + "\n"))
+        self.assertTrue(done)
         self.assertIn("rerun", out.getvalue())
         tip = sh_git(world.origin, "rev-parse", "refs/heads/main")
         self.assertEqual(gitutil.rev(world.clone, "main"), tip)
         hook.unlink()
-        release.promote(world.m, TAG, [], confirm=lambda l: True, out=lambda s: None)
+        release.promote(world.m, TAG, "pxr-foo", confirm=lambda l: True, out=lambda s: None)
         self.assertEqual(sh_git(world.origin, "branch", "--list", "sync/*"), "")
         self.assertFalse(state.worktree_path(world.m, TAG, "pxr-foo").exists())
         self.assertIsNone(gitutil.rev(world.clone, state.sync_branch(TAG)))

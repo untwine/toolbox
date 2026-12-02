@@ -113,7 +113,8 @@ COMMANDS.append(("discard", "remove all local (and pushed) state of a release", 
 def _status_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("repo", nargs="?")
     p.add_argument("--tag")
-    p.add_argument("--no-github", action="store_true", help="do not query PRs and CI")
+    p.add_argument("--no-github", action="store_true", help="do not query CI")
+    p.add_argument("--diff", action="store_true", help="with a repository, show the range diff and version changes")
 
 
 def _status_run(m: Manifest, args: argparse.Namespace) -> int:
@@ -124,7 +125,7 @@ def _status_run(m: Manifest, args: argparse.Namespace) -> int:
         use_github = github.available()
     if args.repo:
         [repo] = manifest.selected(m, [args.repo])
-        print(report.detail(report.collect(m, tag, repo.name, use_github=use_github), m, tag))
+        print(report.detail(report.collect(m, tag, repo.name, use_github=use_github), m, tag, diffs=args.diff))
     else:
         repos = [r for r in manifest.selected(m, []) if m.repo_path(r.name).is_dir()]
         print(report.table(m, tag, [report.collect(m, tag, r.name, use_github=use_github) for r in repos]))
@@ -135,33 +136,33 @@ COMMANDS.append(("status", "show the release in progress", _status_args, _status
 
 
 def _push_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("repos", nargs="*")
+    p.add_argument("repo")
     p.add_argument("--tag")
 
 
 def _push_run(m: Manifest, args: argparse.Namespace) -> int:
     from . import release
-    for line in release.push_prs(m, current_tag(m, args.tag), args.repos, confirm=confirm):
-        print(line)
+    started = release.push_ci(m, current_tag(m, args.tag), args.repo, confirm=confirm)
+    print(f"started: {', '.join(started) or 'nothing'}")
     return 0
 
 
-COMMANDS.append(("push-prs", "push sync branches and open or update PRs", _push_args, _push_run))
+COMMANDS.append(("push-ci", "push one repository's sync branch and run its CI there", _push_args, _push_run))
 
 
 def _promote_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("repos", nargs="*")
+    p.add_argument("repo")
     p.add_argument("--tag")
 
 
 def _promote_run(m: Manifest, args: argparse.Namespace) -> int:
     from . import release
-    done = release.promote(m, current_tag(m, args.tag), args.repos, confirm=confirm)
-    print(f"promoted: {', '.join(done) or 'nothing'}")
+    done = release.promote(m, current_tag(m, args.tag), args.repo, confirm=confirm)
+    print(f"promoted: {args.repo if done else 'nothing'}")
     return 0
 
 
-COMMANDS.append(("promote", "move main and open-usd to the reviewed sync branches", _promote_args, _promote_run))
+COMMANDS.append(("promote", "move one repository's main and open-usd to its sync branches", _promote_args, _promote_run))
 
 
 def _add_args(p: argparse.ArgumentParser) -> None:
