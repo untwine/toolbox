@@ -40,7 +40,8 @@ class ReportTest(TempTest):
         self.assertIn("## Commit mapping", body)
         self.assertIn("## Range diff of Untwine commits", body)
         self.assertIn("## Version changes", body)
-        self.assertIn("- [ ] new upstream file baz.h", body)
+        self.assertIn("- new upstream file baz.h", body)
+        self.assertNotIn("- [ ]", body)
         self.assertIn("0.26.11", body)
 
     def test_cli_status(self):

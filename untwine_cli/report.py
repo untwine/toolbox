@@ -146,7 +146,7 @@ def pr_body(r: RepoReport, m: Manifest, tag: str) -> str:
         files = f" ({', '.join(row.files)})" if row.files else ""
         parts.append(f"| `{row.source[:12]}` | `{(row.new or '-')[:12]}` | {row.resolution}{files} | {row.subject} |")
     if r.status.review:
-        parts += ["", "## For review", "", *[f"- [ ] {item}" for item in r.status.review]]
+        parts += ["", "## For review", "", *[f"- {item}" for item in r.status.review]]
     parts += ["", "## Range diff of Untwine commits", "", "```diff", range_diff(clone, tag), "```",
               "", "## Version changes", "", "```diff", version_diff(clone, tag), "```"]
     body = "\n".join(parts)
