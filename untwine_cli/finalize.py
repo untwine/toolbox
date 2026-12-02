@@ -84,7 +84,9 @@ def _resolution_items(clone: Path, tag: str) -> list[str]:
     for source, (_, note) in sorted(state.replayed_map(clone, tag, sources).items(), key=lambda kv: sources.index(kv[0])):
         subject = gitutil.git(clone, "log", "-1", "--format=%s", source)
         files = ", ".join(note.files)
-        if note.resolution == "auto":
+        if note.kept:
+            items.append(f"upstream changed {', '.join(note.kept)}, which '{subject}' deletes; kept deleted")
+        if note.resolution == "auto" and note.files:
             items.append(f"auto-resolved {files} in '{subject}': each file was exactly transform(old upstream) "
                          "and is now transform(new upstream)")
         elif note.resolution == "manual":

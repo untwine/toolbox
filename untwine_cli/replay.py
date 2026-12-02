@@ -75,6 +75,14 @@ def prove(clone: Path, repo: Repo, tag: str, source: str, path: str,
     return (*moves, Resolution(target, None if new is None else transform.transform_bytes(new, repo.lib, special=special)))
 
 
+def kept_deleted(clone: Path, tag: str, source: str, path: str, pathmap: transform.PathMap) -> bool:
+    """True when `source` deletes `path`, which was untouched upstream content (Restructure dropping a file)."""
+    if path in pathmap.learned or pathmap.upstream(path) is not None or gitutil.blob(clone, source, path) is not None:
+        return False
+    old = gitutil.blob(clone, state.ref(tag, "old-open-usd"), path)
+    return old is not None and gitutil.blob(clone, f"{source}^", path) == old
+
+
 def _unmerged(worktree: Path) -> list[str]:
     out = gitutil.run(worktree, "diff", "--name-only", "--diff-filter=U", "-z").stdout.decode()
     return sorted({p for p in out.split("\0") if p})
@@ -100,30 +108,32 @@ def _record(clone: Path, tag: str, commit: str, note: state.Note) -> None:
 
 
 def _start_pick(clone: Path, worktree: Path, tag: str, source: str, resolution: str = "clean",
-                files: tuple[str, ...] = ()) -> None:
+                files: tuple[str, ...] = (), kept: tuple[str, ...] = ()) -> None:
     """Record the pick so a crash before its note can be adopted on the next run."""
     state.write_json(clone, tag, "picking", {"source": source, "head": gitutil.rev(worktree, "HEAD"),
-                                             "resolution": resolution, "files": list(files)})
+                                             "resolution": resolution, "files": list(files), "kept": list(kept)})
 
 
-def _adopt(clone: Path, worktree: Path, tag: str, record: dict, resolution: str, files: tuple[str, ...]) -> bool:
+def _adopt(clone: Path, worktree: Path, tag: str, record: dict, resolution: str, files: tuple[str, ...],
+           kept: tuple[str, ...] = ()) -> bool:
     """Note HEAD if it is the unnoted commit created right after `record['head']`."""
     head = gitutil.rev(worktree, "HEAD")
     if head == record["head"] or gitutil.rev(worktree, "HEAD^") != record["head"]:
         return False
     if state.read_note(clone, tag, head) is None:
-        state.write_note(clone, tag, head, state.Note(record["source"], resolution, files))
+        state.write_note(clone, tag, head, state.Note(record["source"], resolution, files, kept))
     return True
 
 
-def _finish_pick(worktree: Path, clone: Path, tag: str, source: str, resolution: str, files: list[str]) -> None:
-    _start_pick(clone, worktree, tag, source, resolution, tuple(files))
+def _finish_pick(worktree: Path, clone: Path, tag: str, source: str, resolution: str, files: list[str],
+                 kept: list[str] = ()) -> None:
+    _start_pick(clone, worktree, tag, source, resolution, tuple(files), tuple(kept))
     if gitutil.ok(worktree, "diff", "--cached", "--quiet"):
         gitutil.run(worktree, "cherry-pick", "--skip")
-        _record(clone, tag, source, state.Note(source, "empty", tuple(files)))
+        _record(clone, tag, source, state.Note(source, "empty", tuple(files), tuple(kept)))
         return
     gitutil.run(worktree, "cherry-pick", "--continue")
-    _record(clone, tag, gitutil.rev(worktree, "HEAD"), state.Note(source, resolution, tuple(files)))
+    _record(clone, tag, gitutil.rev(worktree, "HEAD"), state.Note(source, resolution, tuple(files), tuple(kept)))
 
 
 def replay(m: Manifest, repo: Repo, tag: str) -> bool:
@@ -137,7 +147,7 @@ def replay(m: Manifest, repo: Repo, tag: str) -> bool:
         raise ReplayError("main contains merge commits; replay needs a linear history")
     picking = state.read_json(clone, tag, "picking")
     if picking:
-        _adopt(clone, worktree, tag, picking, picking["resolution"], tuple(picking["files"]))
+        _adopt(clone, worktree, tag, picking, picking["resolution"], tuple(picking["files"]), tuple(picking.get("kept", ())))
         state.delete_ref(clone, state.ref(tag, "picking"))
     sources = state.source_commits(clone, tag)
     done = state.replayed_map(clone, tag, sources)
@@ -160,10 +170,13 @@ def replay(m: Manifest, repo: Repo, tag: str) -> bool:
                 continue
             raise ReplayError(f"cherry-pick of {source[:12]} failed: {proc.stderr.decode().strip()}")
         pathmap = pathmap or path_map(m, repo, tag)
-        auto, manual = [], []
+        auto, manual, kept = [], [], []
         for path in unmerged:
             resolutions = prove(clone, repo, tag, source, path, pathmap)
-            if resolutions is None:
+            if resolutions is None and kept_deleted(clone, tag, source, path, pathmap):
+                _apply(worktree, Resolution(path, None))
+                kept.append(path)
+            elif resolutions is None:
                 manual.append(path)
             else:
                 for resolution in resolutions:
@@ -171,10 +184,11 @@ def replay(m: Manifest, repo: Repo, tag: str) -> bool:
                 auto.append(resolutions[-1].path)
         if manual:
             head = state.read_json(clone, tag, "picking")["head"]
-            state.write_json(clone, tag, "pending", {"source": source, "auto": auto, "manual": manual, "head": head})
+            state.write_json(clone, tag, "pending", {"source": source, "auto": auto, "manual": manual, "kept": kept,
+                                                    "head": head})
             state.delete_ref(clone, state.ref(tag, "picking"))
             return False
-        _finish_pick(worktree, clone, tag, source, "auto", auto)
+        _finish_pick(worktree, clone, tag, source, "auto", auto, kept)
     gitutil.run(clone, "update-ref", state.ref(tag, "replayed"), gitutil.rev(worktree, "HEAD"))
     return True
 
@@ -199,7 +213,7 @@ def resolve(m: Manifest, repo: Repo, tag: str) -> None:
         raise ReplayError(f"{repo.name} has no stopped conflict to resolve")
     files = (*pending["manual"], *pending["auto"])
     if not _picking(worktree):
-        if "head" in pending and _adopt(clone, worktree, tag, pending, "manual", files):
+        if "head" in pending and _adopt(clone, worktree, tag, pending, "manual", files, tuple(pending.get("kept", ()))):
             state.delete_ref(clone, state.ref(tag, "pending"))
             state.delete_ref(clone, state.ref(tag, "picking"))
             return
@@ -211,5 +225,6 @@ def resolve(m: Manifest, repo: Repo, tag: str) -> None:
     markers = _conflict_markers(worktree)
     if markers:
         raise ReplayError("conflict markers remain in: " + ", ".join(markers))
-    _finish_pick(worktree, clone, tag, pending["source"], "manual", [*pending["manual"], *pending["auto"]])
+    _finish_pick(worktree, clone, tag, pending["source"], "manual", [*pending["manual"], *pending["auto"]],
+                 pending.get("kept", []))
     state.delete_ref(clone, state.ref(tag, "pending"))

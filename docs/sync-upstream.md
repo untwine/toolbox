@@ -15,6 +15,9 @@
      file from the new upstream content plus the standard transformations,
      then reapply the intentional fix. `git add` them, then
      `./untwine resolve <repo>`.
+     Upstream edits to a file our commit deletes (Restructure dropping a
+     tool we do not ship) never stop the replay: the file stays deleted and
+     the edit is listed for review.
    * **Dependency change.** Update `untwine.toml` and the repository's CMake,
      installed config, Conan, `pxr.h.in`, and pyproject together (see
      [`namespaces.md`](namespaces.md)), as `git commit --fixup=<owning commit>`

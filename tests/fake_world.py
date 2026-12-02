@@ -202,7 +202,7 @@ def upstream_tree(scenarios: frozenset[str] = frozenset(), *, extra_libs: bool =
         "pxr/base/arch/CMakeLists.txt": ARCH_CMAKE, foo + "CMakeLists.txt": CMAKE,
         foo + "bar.h": BAR_H, foo + "bar.cpp": BAR_CPP, foo + "old.h": OLD_H,
         foo + "module.cpp": MODULE_CPP, foo + "testenv/testFooBar.py": TEST_PY,
-        foo + "typeHeaders.h": TYPE_HEADERS_H,
+        foo + "typeHeaders.h": TYPE_HEADERS_H, foo + "tool.py": "print(1)\n",
     }
     if "upstream-edit" in scenarios:
         files[foo + "bar.cpp"] = files[foo + "bar.cpp"].replace("return 1", "return 2")
@@ -219,6 +219,8 @@ def upstream_tree(scenarios: frozenset[str] = frozenset(), *, extra_libs: bool =
         files[foo + "testenv/testFooNew.py"] = TEST_PY
     if "headers-edit" in scenarios:
         files[foo + "typeHeaders.h"] += '#include "pxr/base/foo/type20.h"\n'
+    if "tool-edit" in scenarios:
+        files[foo + "tool.py"] = "print(2)\n"
     if "dep-change" in scenarios:
         files[foo + "CMakeLists.txt"] = CMAKE.replace("        arch\n", "        arch\n        tf\n")
     if "delete" in scenarios:
@@ -330,6 +332,7 @@ class FakeWorld:
         scratch = upstream.filter_subtree(mirror, "v26.08", "pxr/base/foo", self.m.state_dir / "tmp")
         upstream.import_filtered(clone, scratch, "refs/heads/open-usd")
         sh_git(clone, "checkout", "-q", "-B", "main", "open-usd")
+        sh_git(clone, "rm", "-q", "tool.py")
         for path in sh_git(clone, "ls-files").splitlines():
             target, _ = transform.rule_target(transform.DEFAULT_RULES, "foo", path)
             data = (clone / path).read_bytes()

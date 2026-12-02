@@ -35,6 +35,15 @@ class SyncTest(TempTest):
         self.assertIn(b"#include <pxr/foo/type20.h>\n", gitutil.blob(world.clone, branch, "src/pxr/foo/typeHeaders.h"))
         self.assertNotIn("typeHeaders.h", gitutil.paths(world.clone, branch))
 
+    def test_edit_of_a_file_restructure_deletes_keeps_it_deleted(self):
+        world = FakeWorld(self.tmp, {"tool-edit"})
+        sync.sync(world.m, TAG, ["pxr-foo"])
+        status = state.local_status(world.m, TAG, "pxr-foo")
+        self.assertEqual(status.state, "verified", status.attention)
+        self.assertNotIn("tool.py", gitutil.paths(world.clone, state.sync_branch(TAG)))
+        review = state.read_json(world.clone, TAG, "review")["review"]
+        self.assertTrue(any("tool.py" in item and "deletes" in item for item in review), review)
+
     def test_rerun_is_idempotent(self):
         world = FakeWorld(self.tmp, {"upstream-edit"})
         sync.sync(world.m, TAG, ["pxr-foo"])

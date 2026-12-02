@@ -110,6 +110,7 @@ def detail(r: RepoReport, m: Manifest, tag: str) -> str:
         out += ["", f"Stopped conflict in {status.pending['source'][:12]}:"]
         out += [f"  needs resolution: {p}" for p in status.pending["manual"]]
         out += [f"  auto-resolved:    {p}" for p in status.pending["auto"]]
+        out += [f"  kept deleted:     {p}" for p in status.pending.get("kept", [])]
         out.append(f"  fix the files in {state.worktree_path(m, tag, r.name)}, `git add` them, "
                    f"then run: untwine resolve {r.name}")
     if status.attention:

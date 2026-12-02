@@ -16,7 +16,7 @@ class StateTest(TempTest):
                           {"pxr-foo": Repo("pxr-foo", upstream="pxr/base/foo")})
 
     def test_note_round_trip(self):
-        note = state.Note(self.s1, "auto", ("src/a b.h", "x.h"))
+        note = state.Note(self.s1, "auto", ("src/a b.h", "x.h"), ("tool.py",))
         self.assertEqual(state.Note.parse(note.render()), note)
         state.write_note(self.repo, "v26.11", self.s2, note)
         self.assertEqual(state.read_note(self.repo, "v26.11", self.s2), note)

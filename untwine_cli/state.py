@@ -35,15 +35,16 @@ class Note:
     source: str
     resolution: str  # clean | auto | manual | empty
     files: tuple[str, ...] = ()
+    kept: tuple[str, ...] = ()  # upstream edits to files the source commit deletes
 
     def render(self) -> str:
         lines = [f"replayed-from {self.source}", f"resolution: {self.resolution}"]
-        return "\n".join(lines + [f"file: {f}" for f in self.files]) + "\n"
+        return "\n".join(lines + [f"file: {f}" for f in self.files] + [f"kept-deleted: {f}" for f in self.kept]) + "\n"
 
     @classmethod
     def parse(cls, text: str) -> Note | None:
         source = resolution = None
-        files = []
+        files, kept = [], []
         for line in text.splitlines():
             if line.startswith("replayed-from "):
                 source = line.split(" ", 1)[1].strip()
@@ -51,7 +52,9 @@ class Note:
                 resolution = line.split(": ", 1)[1].strip()
             elif line.startswith("file: "):
                 files.append(line[len("file: "):])
-        return cls(source, resolution, tuple(files)) if source and resolution else None
+            elif line.startswith("kept-deleted: "):
+                kept.append(line[len("kept-deleted: "):])
+        return cls(source, resolution, tuple(files), tuple(kept)) if source and resolution else None
 
 
 def write_note(repo: Path, tag: str, commit: str, note: Note) -> None:
