@@ -33,7 +33,8 @@
    into `test/data/`), the file follows in a fixup of that commit.
 4. `./untwine push-prs`. Review each PR: the commit mapping, the range diff
    of Untwine commits, and the version changes. CI runs on the exact commits
-   that `main` will become.
+   that `main` will become. `open-usd` gets no PR: it is the filtered
+   upstream history, which promote pushes as is.
 5. CI for a repository with `pxr-*` dependencies can only pass once those
    dependencies are published at the new version. Promote level by level:
    `./untwine promote`, publish the promoted level yourself (`conan.yml`,

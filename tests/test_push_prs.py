@@ -18,8 +18,11 @@ class PushPrsTest(TempTest):
 
     def test_push_creates_then_updates_pr(self):
         sync.sync(self.world.m, TAG, ["pxr-foo"])
-        urls = release.push_prs(self.world.m, TAG, [], confirm=lambda lines: True)
+        lines = []
+        urls = release.push_prs(self.world.m, TAG, [], confirm=lambda l: lines.extend(l) or True)
         self.assertEqual(urls, ["pxr-foo: https://github.com/untwine/pxr-foo/pull/1"])
+        self.assertEqual(len(lines), 1, lines)
+        self.assertEqual(sh_git(self.world.origin, "branch", "--list", state.sync_open_usd(TAG)), "")
         tip = gitutil.rev(self.world.clone, state.sync_branch(TAG))
         self.assertEqual(sh_git(self.world.origin, "rev-parse", f"refs/heads/{state.sync_branch(TAG)}"), tip)
         self.assertIn("## Commit mapping", self.gh.prs[1]["body"])

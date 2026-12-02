@@ -29,35 +29,35 @@ def push_prs(m: Manifest, tag: str, names: list[str], *, confirm: Confirm) -> li
         raise UntwineError("only verified repositories can be pushed:\n  " + "\n  ".join(not_ready))
     for repo in repos:
         _assert_no_ai_attribution(m, tag, repo)
-    pushes = {r.name: _pushes(m, tag, r.name) for r in repos}
+    pushes = {r.name: _push(m, tag, r.name) for r in repos}
     lines = [f"{github.slug(m, name)}: {branch} {(old or 'new')[:12]} -> {new[:12]}, then open or update its PR"
-             for name, items in pushes.items() for branch, new, old, _ in items]
+             for name, (branch, new, old, _) in pushes.items()]
     if not repos or not confirm(lines):
         return []
     urls = []
     for repo, rep in zip(repos, reports):
         clone = m.repo_path(repo.name)
-        items = pushes[repo.name]
-        leases = [f"--force-with-lease=refs/heads/{branch}:{old or ''}" for branch, _, old, _ in items]
-        refspecs = [f"{new}:refs/heads/{branch}" for branch, new, _, _ in items]
-        proc = gitutil.run(clone, "push", "--quiet", "--atomic", *leases, "origin", *refspecs, check=False)
+        branch, new, old, recorded = pushes[repo.name]
+        proc = gitutil.run(clone, "push", "--quiet", f"--force-with-lease=refs/heads/{branch}:{old or ''}",
+                           "origin", f"{new}:refs/heads/{branch}", check=False)
         if proc.returncode != 0:
-            raise UntwineError(f"{repo.name}: the remote sync branches changed since the last push-prs (a commit "
+            raise UntwineError(f"{repo.name}: the remote sync branch changed since the last push-prs (a commit "
                                "pushed to the PR?); fetch and review it before pushing again: "
                                + proc.stderr.decode(errors="replace").strip())
-        for branch, new, _, recorded in items:
-            gitutil.run(clone, "update-ref", recorded, new)
+        gitutil.run(clone, "update-ref", recorded, new)
         pr = github.upsert_pr(github.slug(m, repo.name), head=state.sync_branch(tag), base="main",
                               title=f"Sync {repo.name} to OpenUSD {tag}", body=report.pr_body(rep, m, tag))
         urls.append(f"{repo.name}: {pr['url']}")
     return urls
 
 
-def _pushes(m: Manifest, tag: str, name: str) -> list[tuple[str, str, str | None, str]]:
-    """(branch, local sha, sha last pushed by push-prs, ref recording it) for both sync branches."""
-    clone = m.repo_path(name)
-    return [(branch, gitutil.rev(clone, branch), gitutil.rev(clone, state.ref(tag, recorded)), state.ref(tag, recorded))
-            for branch, recorded in ((state.sync_branch(tag), "pushed-main"), (state.sync_open_usd(tag), "pushed-open-usd"))]
+def _push(m: Manifest, tag: str, name: str) -> tuple[str, str, str | None, str]:
+    """(branch, local sha, sha last pushed by push-prs, ref recording it) for the sync branch.
+
+    The filtered open-usd history needs no review; promote pushes it straight to open-usd.
+    """
+    clone, branch, recorded = m.repo_path(name), state.sync_branch(tag), state.ref(tag, "pushed-main")
+    return branch, gitutil.rev(clone, branch), gitutil.rev(clone, recorded), recorded
 
 
 def _in_release(m: Manifest, tag: str, name: str) -> bool:
