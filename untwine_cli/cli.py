@@ -115,6 +115,7 @@ def _status_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--tag")
     p.add_argument("--no-github", action="store_true", help="do not query CI")
     p.add_argument("--diff", action="store_true", help="with a repository, show the range diff and version changes")
+    p.add_argument("--html", action="store_true", help="write the report, diffs included, as a page and open it")
 
 
 def _status_run(m: Manifest, args: argparse.Namespace) -> int:
@@ -123,7 +124,14 @@ def _status_run(m: Manifest, args: argparse.Namespace) -> int:
     if use_github:
         from . import github
         use_github = github.available()
-    if args.repo:
+    if args.html:
+        import webbrowser
+        from . import report_html
+        names = [r.name for r in manifest.selected(m, [args.repo] if args.repo else []) if m.repo_path(r.name).is_dir()]
+        page = report_html.write(m, tag, [report.collect(m, tag, n, use_github=use_github) for n in names], name=args.repo)
+        print(page)
+        webbrowser.open(page.as_uri())
+    elif args.repo:
         [repo] = manifest.selected(m, [args.repo])
         print(report.detail(report.collect(m, tag, repo.name, use_github=use_github), m, tag, diffs=args.diff))
     else:

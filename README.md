@@ -21,6 +21,7 @@ one (see `workspace` in `untwine.toml`).
 ./untwine sync v26.11 [repos]           prepare a release in isolated worktrees
 ./untwine sync v26.11 --dry-run         same, then discard everything
 ./untwine status [repo] [--diff]        cross-repo table, or one repo in detail
+./untwine status [repo] --html          the same as a page, diffs included, opened in a browser
 ./untwine resolve <repo>                continue after fixing a stopped conflict
 ./untwine push-ci <repo>                push one sync branch and run its CI (asks first)
 ./untwine promote <repo>                move its main/open-usd once CI passed (asks first)
