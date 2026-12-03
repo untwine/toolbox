@@ -24,14 +24,14 @@ CI_WORKFLOWS = ("linux.yml", "macos.yml", "windows.yml")
 
 
 def ci_workflows(m: Manifest, tag: str, name: str) -> list[str]:
-    paths = gitutil.paths(m.repo_path(name), state.sync_branch(tag))
+    paths = gitutil.paths(m.repo_path(name), state.sync_tip(m.repo_path(name), tag))
     return [w for w in CI_WORKFLOWS if f".github/workflows/{w}" in paths]
 
 
 def ci_state(m: Manifest, tag: str, name: str) -> str | None:
     """CI of the pushed sync tip: None until push-ci, 'pass' when the repository has no CI workflow."""
     clone = m.repo_path(name)
-    tip = gitutil.rev(clone, state.sync_branch(tag))
+    tip = state.sync_tip(clone, tag)
     if not tip or gitutil.rev(clone, state.ref(tag, "pushed-main")) != tip:
         return None
     states = {github.run_state(github.slug(m, name), w, tip) for w in ci_workflows(m, tag, name)}

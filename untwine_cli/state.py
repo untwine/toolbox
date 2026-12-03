@@ -92,17 +92,26 @@ def source_commits(repo: Path, tag: str) -> list[str]:
     return gitutil.git(repo, "rev-list", "--reverse", span).split()
 
 
+def sync_tip(repo: Path, tag: str) -> str | None:
+    """The sync branch tip, or what promote moved main to once the branch is deleted."""
+    return gitutil.rev(repo, sync_branch(tag)) or gitutil.rev(repo, ref(tag, "promoted"))
+
+
+def open_usd_tip(repo: Path, tag: str) -> str | None:
+    return gitutil.rev(repo, sync_open_usd(tag)) or gitutil.rev(repo, ref(tag, "promoted-open-usd"))
+
+
 def anchor(repo: Path, tag: str) -> str | None:
     for name in ("finalized", "replayed"):
         sha = gitutil.rev(repo, ref(tag, name))
         if sha:
             return sha
-    return gitutil.rev(repo, sync_branch(tag))
+    return sync_tip(repo, tag)
 
 
 def replayed_map(repo: Path, tag: str, sources: list[str]) -> dict[str, tuple[str | None, Note]]:
     result: dict[str, tuple[str | None, Note]] = {}
-    head, base = anchor(repo, tag), gitutil.rev(repo, sync_open_usd(tag))
+    head, base = anchor(repo, tag), open_usd_tip(repo, tag)
     if head and base:
         for commit in gitutil.git(repo, "rev-list", "--reverse", f"{base}..{head}").split():
             note = read_note(repo, tag, commit)
@@ -145,13 +154,14 @@ def local_status(m: Manifest, tag: str, repo_name: str) -> LocalStatus:
     review = read_json(repo, tag, "review") or {}
     status = LocalStatus(
         "filtered" if gitutil.ref_exists(repo, ref(tag, "upstream")) else "pending",
-        sources=source_commits(repo, tag), tip=gitutil.rev(repo, sync_branch(tag)),
+        sources=source_commits(repo, tag), tip=sync_tip(repo, tag),
         attention=list(review.get("attention", [])), review=list(review.get("review", [])),
         finalized=gitutil.rev(repo, ref(tag, "finalized")),
         promoted=gitutil.ref_exists(repo, ref(tag, "promoted")),
     )
     if status.promoted:
         status.state = "promoted"
+        status.replayed = replayed_map(repo, tag, status.sources)
         return status
     if status.tip:
         status.replayed = replayed_map(repo, tag, status.sources)

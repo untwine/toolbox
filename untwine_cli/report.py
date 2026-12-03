@@ -65,7 +65,7 @@ def collect(m: Manifest, tag: str, name: str, *, use_github: bool = False) -> Re
         if (dep_clone.is_dir() and gitutil.ref_exists(dep_clone, state.ref(tag, "old-main"))
                 and not gitutil.ref_exists(dep_clone, state.ref(tag, "promoted"))):
             result.waiting.append(dep)
-    if use_github and status.state == "verified":
+    if use_github and status.state in ("verified", "promoted"):
         from . import release
         result.checks = release.ci_state(m, tag, name)
     return result
@@ -120,9 +120,9 @@ def detail(r: RepoReport, m: Manifest, tag: str, *, diffs: bool = False) -> str:
 def range_diff(clone: Path, tag: str) -> str:
     return gitutil.git(clone, "range-diff", "--no-color",
                        f"{state.ref(tag, 'old-open-usd')}..{state.ref(tag, 'old-main')}",
-                       f"{state.sync_open_usd(tag)}..{state.sync_branch(tag)}")
+                       f"{state.open_usd_tip(clone, tag)}..{state.sync_tip(clone, tag)}")
 
 
 def version_diff(clone: Path, tag: str) -> str:
-    return gitutil.git(clone, "diff", "--no-color", state.ref(tag, "old-main"), state.sync_branch(tag), "--",
+    return gitutil.git(clone, "diff", "--no-color", state.ref(tag, "old-main"), state.sync_tip(clone, tag), "--",
                        "CMakeLists.txt", "cmake", "conanfile.py", "pyproject.toml", "pyproject-dev.toml", "README.md")

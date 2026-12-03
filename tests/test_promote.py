@@ -4,7 +4,7 @@ from unittest import mock
 from tests.fake_gh import FakeGh
 from tests.fake_world import FakeWorld
 from tests.helpers import TempTest, commit, needs_filter_repo, sh_git
-from untwine_cli import gitutil, manifest, release, state, sync
+from untwine_cli import gitutil, manifest, release, report, state, sync
 
 TAG = "v26.11"
 
@@ -39,6 +39,17 @@ class PromoteTest(TempTest):
         self.assertFalse(state.worktree_path(self.world.m, TAG, "pxr-foo").exists())
         self.assertTrue((self.world.manifest_path.parent / "releases" / "v26.11.md").is_file())
         self.assertEqual(manifest.load(self.world.manifest_path).openusd, "v26.11")
+
+    def test_status_after_promote_reads_the_promoted_refs(self):
+        before = report.collect(self.world.m, TAG, "pxr-foo", use_github=True)
+        self.promote()
+        after = report.collect(self.world.m, TAG, "pxr-foo", use_github=True)
+        self.assertEqual(after.display_state, "promoted")
+        self.assertEqual(after.checks, "pass")
+        self.assertEqual(after.changed_files, before.changed_files)
+        self.assertEqual(after.rows, before.rows)
+        self.assertTrue(report.range_diff(self.world.clone, TAG))
+        self.assertIn("README.md", report.version_diff(self.world.clone, TAG))
 
     def test_refuses_failing_checks(self):
         self.gh.check_state = "fail"
