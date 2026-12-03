@@ -110,6 +110,9 @@ def _squash_and_annotate(worktree: Path, clone: Path, tag: str, base: str) -> tu
     anchor = state.anchor(clone, tag)
     anchored = gitutil.git(clone, "rev-list", "--reverse", f"{base}..{anchor}").split()
     notes = [state.read_note(clone, tag, c) for c in anchored]
+    while notes and notes[-1] is None:  # new commits a previous finalize kept may be folded or dropped
+        notes.pop()
+    anchored = anchored[:len(notes)]
     subjects = gitutil.git(worktree, "log", "--reverse", "--format=%s", f"{base}..HEAD").splitlines()
     if any(s.startswith(("fixup! ", "amend! ", "squash! ")) for s in subjects):
         # Placed files already follow our directory moves; git's guesses would conflict.

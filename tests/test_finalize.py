@@ -74,6 +74,20 @@ class FinalizeTest(TempTest):
         finalize.finalize(m, repo, TAG)
         self.assertEqual(state.local_status(m, TAG, "pxr-foo").state, "verified")
 
+    def test_new_commit_kept_by_a_previous_finalize_can_be_folded(self):
+        world, m, repo, wt = self.run_to_finalized({"upstream-edit"})
+        commit(wt, {"extra.txt": "x\n"}, "A new focused fix.")
+        finalize.finalize(m, repo, TAG)
+        target = gitutil.git(wt, "log", "--format=%H", "--grep=^Add minimal", f"{state.sync_open_usd(TAG)}..HEAD")
+        sh_git(wt, "reset", "-q", "--soft", "HEAD~1")
+        sh_git(wt, "commit", "-q", f"--fixup={target}")
+        finalize.finalize(m, repo, TAG)
+        status = state.local_status(m, TAG, "pxr-foo")
+        self.assertEqual(status.state, "verified", status.attention)
+        self.assertEqual(len(report.collect(m, TAG, "pxr-foo").rows), 3)
+        config = gitutil.git(wt, "log", "--format=%H", "--grep=^Add minimal", f"{state.sync_open_usd(TAG)}..HEAD")
+        self.assertIn("extra.txt", gitutil.git(wt, "show", "--name-only", "--format=", config))
+
     def test_structure_change_after_finalize_is_reported(self):
         world, m, repo, wt = self.run_to_finalized({"upstream-edit"})
         last = gitutil.rev(wt, "HEAD")
