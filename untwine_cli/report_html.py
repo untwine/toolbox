@@ -147,7 +147,7 @@ def _repo(m: Manifest, tag: str, r: report.RepoReport, diffs: bool) -> str:
     for row in r.rows:
         files = f'<details><summary>{len(row.files)} file(s)</summary><code>{"<br>".join(escape(f) for f in row.files)}</code></details>' if row.files else ""
         new_url = f"{web}/commit/{row.new}" if pushed and row.new else None
-        out.append(f"<tr><td>{_sha(row.source, f'{web}/commit/{row.source}')}</td><td>{_sha(row.new, new_url)}</td>"
+        out.append(f"<tr><td>{_sha(row.source, row.source and f'{web}/commit/{row.source}')}</td><td>{_sha(row.new, new_url)}</td>"
                    f"<td>{_badge(row.resolution)}</td><td>{escape(row.subject)}{files}</td></tr>")
     out.append("</table>")
     out.append(f"<details><summary>Upstream commits ({len(r.upstream_commits)})</summary>"

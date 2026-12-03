@@ -1,7 +1,7 @@
 from tests.fake_world import FakeWorld
 from tests.helpers import TempTest, commit, needs_filter_repo, sh_git
 from tests.test_replay import TAG, prepare
-from untwine_cli import finalize, gitutil, replay, state
+from untwine_cli import finalize, gitutil, replay, report, state
 
 
 @needs_filter_repo
@@ -58,12 +58,31 @@ class FinalizeTest(TempTest):
         self.assertEqual(len(status.replayed), 3)
         self.assertEqual((wt / "README.md").read_text(), "edited\n")
 
+    def test_new_commit_after_the_replayed_ones_is_kept_for_review(self):
+        world, m, repo, wt = self.run_to_finalized({"upstream-edit"})
+        commit(wt, {"extra.txt": "x\n"}, "A new focused fix.")
+        tip = gitutil.rev(wt, "HEAD")
+        finalize.finalize(m, repo, TAG)
+        status = state.local_status(m, TAG, "pxr-foo")
+        self.assertEqual(status.state, "verified", status.attention)
+        self.assertEqual(gitutil.rev(wt, "HEAD"), tip)
+        self.assertIn("new commit 'A new focused fix.': review it", status.review)
+        self.assertEqual(len(status.replayed), 3)
+        rows = report.collect(m, TAG, "pxr-foo").rows
+        self.assertEqual([(r.source, r.new, r.resolution) for r in rows][-1], (None, tip, "new"))
+        self.assertEqual(len(rows), 4)
+        finalize.finalize(m, repo, TAG)
+        self.assertEqual(state.local_status(m, TAG, "pxr-foo").state, "verified")
+
     def test_structure_change_after_finalize_is_reported(self):
         world, m, repo, wt = self.run_to_finalized({"upstream-edit"})
-        commit(wt, {"extra.txt": "x\n"}, "An unrelated commit.")
+        last = gitutil.rev(wt, "HEAD")
+        sh_git(wt, "reset", "-q", "--hard", "HEAD~1")
+        commit(wt, {"extra.txt": "x\n"}, "A commit inserted before a replayed one.")
+        sh_git(wt, "cherry-pick", last)
         finalized = gitutil.rev(world.clone, state.ref(TAG, "finalized"))
         finalize.finalize(m, repo, TAG)
         status = state.local_status(m, TAG, "pxr-foo")
         self.assertEqual(status.state, "needs-attention")
-        self.assertTrue(any("expected 3 commits" in a for a in status.attention))
+        self.assertTrue(any("expected the 3 replayed commits first" in a for a in status.attention))
         self.assertEqual(gitutil.rev(world.clone, state.ref(TAG, "finalized")), finalized)

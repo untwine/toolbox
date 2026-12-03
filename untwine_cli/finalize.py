@@ -105,10 +105,11 @@ def _fixup(worktree: Path, base: str, subject: str) -> None:
     gitutil.run(worktree, "commit", "--quiet", f"--fixup={target}")
 
 
-def _squash_and_annotate(worktree: Path, clone: Path, tag: str, base: str) -> list[str]:
-    """Fold fixups, then re-attach notes by position from the anchored commits."""
+def _squash_and_annotate(worktree: Path, clone: Path, tag: str, base: str) -> tuple[list[str], list[str]]:
+    """Fold fixups, then re-attach notes by position from the anchored commits; returns (problems, new commits)."""
     anchor = state.anchor(clone, tag)
-    notes = [state.read_note(clone, tag, c) for c in gitutil.git(clone, "rev-list", "--reverse", f"{base}..{anchor}").split()]
+    anchored = gitutil.git(clone, "rev-list", "--reverse", f"{base}..{anchor}").split()
+    notes = [state.read_note(clone, tag, c) for c in anchored]
     subjects = gitutil.git(worktree, "log", "--reverse", "--format=%s", f"{base}..HEAD").splitlines()
     if any(s.startswith(("fixup! ", "amend! ", "squash! ")) for s in subjects):
         # Placed files already follow our directory moves; git's guesses would conflict.
@@ -118,15 +119,17 @@ def _squash_and_annotate(worktree: Path, clone: Path, tag: str, base: str) -> li
             gitutil.run(worktree, "rebase", "--abort", check=False)
             return ["autosquash failed and was aborted: a fixup conflicts with a later commit; "
                     "rework the fixups in the worktree so they fold cleanly, then sync again: "
-                    + (proc.stderr or proc.stdout).decode(errors="replace").strip().splitlines()[-1]]
+                    + (proc.stderr or proc.stdout).decode(errors="replace").strip().splitlines()[-1]], []
     commits = gitutil.git(worktree, "rev-list", "--reverse", f"{base}..HEAD").split()
-    if len(commits) != len(notes):
-        return [f"expected {len(notes)} commits on the sync branch after folding fixups, found {len(commits)}; "
-                "edit with `git commit --fixup=<target>` only"]
+    subject = lambda repo, c: gitutil.git(repo, "log", "-1", "--format=%s", c)
+    # New focused commits may only follow the replayed ones, so notes still match by position.
+    if len(commits) < len(notes) or any(subject(worktree, c) != subject(clone, a) for c, a in zip(commits, anchored)):
+        return [f"expected the {len(notes)} replayed commits first on the sync branch after folding fixups, "
+                "with new commits only after them; edit existing commits with `git commit --fixup=<target>`"], []
     for commit, note in zip(commits, notes):
         if note:
             state.write_note(clone, tag, commit, note)
-    return []
+    return [], commits[len(notes):]
 
 
 def _resolution_items(clone: Path, tag: str) -> list[str]:
@@ -167,10 +170,11 @@ def finalize(m: Manifest, repo: Repo, tag: str) -> None:
         _fixup(worktree, base, verify.CONFIG)
     if m.openusd != tag:
         attention += [f"old version string left: {line}" for line in versions.leftovers(worktree, m.openusd)]
-    structure = _squash_and_annotate(worktree, clone, tag, base)
+    structure, added = _squash_and_annotate(worktree, clone, tag, base)
     if structure:
         state.write_json(clone, tag, "review", {"attention": attention + structure, "review": review})
         return
+    review += [f"new commit '{gitutil.git(worktree, 'log', '-1', '--format=%s', c)}': review it" for c in added]
     review += _resolution_items(clone, tag)
     attention += [f"verify: {f.check}: {f.message}" for f in verify.run_checks(worktree, m, repo, base=base)]
     state.write_json(clone, tag, "review", {"attention": attention, "review": review})

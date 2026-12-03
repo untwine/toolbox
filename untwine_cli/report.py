@@ -13,7 +13,7 @@ CI_MARKS = {"pass": "✓", "fail": "✗", "pending": "…", "none": "–", None:
 
 @dataclass(frozen=True)
 class Row:
-    source: str
+    source: str | None
     subject: str
     new: str | None
     resolution: str
@@ -57,6 +57,12 @@ def collect(m: Manifest, tag: str, name: str, *, use_github: bool = False) -> Re
             new, note = status.replayed.get(source, (None, None))
             rows.append(Row(source, gitutil.git(clone, "log", "-1", "--format=%s", source), new,
                             note.resolution if note else "pending", note.files if note else ()))
+        base = state.open_usd_tip(clone, tag)
+        if status.tip and base and status.state in ("verified", "promoted"):
+            replayed = {new for new, _ in status.replayed.values()}
+            for sha in gitutil.git(clone, "rev-list", "--reverse", f"{base}..{status.tip}").split():
+                if sha not in replayed:
+                    rows.append(Row(None, gitutil.git(clone, "log", "-1", "--format=%s", sha), sha, "new", ()))
     if status.tip:
         changed = len(gitutil.git(clone, "diff", "--name-only", state.ref(tag, "old-main"), status.tip).splitlines())
     result = RepoReport(name, manifest.level_map(m)[name], status, commits, rows, changed)
@@ -97,7 +103,7 @@ def detail(r: RepoReport, m: Manifest, tag: str, *, diffs: bool = False) -> str:
     out += ["", "Untwine commits:"]
     for row in r.rows:
         files = f"  [{', '.join(row.files)}]" if row.files else ""
-        out.append(f"  {row.source[:12]} -> {(row.new or '-')[:12]:<12} {row.resolution:<8} {row.subject}{files}")
+        out.append(f"  {(row.source or '-')[:12]:<12} -> {(row.new or '-')[:12]:<12} {row.resolution:<8} {row.subject}{files}")
     if status.pending:
         out += ["", f"Stopped conflict in {status.pending['source'][:12]}:"]
         out += [f"  needs resolution: {p}" for p in status.pending["manual"]]

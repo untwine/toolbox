@@ -24,8 +24,10 @@
      in the worktree, then rerun `./untwine sync v26.11 <repo>`.
    * **Verify failure.** Fix it in the worktree with
      `git commit --fixup=<owning commit>` and rerun sync.
-   Edit the sync branch only with fixup commits; finalize folds them and
-   refuses any other change to the commit structure.
+   Edit the sync branch with fixup commits; finalize folds them. A genuine
+   source fix worth contributing upstream goes in a new focused commit
+   after the replayed ones (see [`history.md`](history.md)); finalize lists
+   it for review and refuses any other change to the commit structure.
 3. Review the "For review" items: register new upstream files in CMake
    (fixup of `Add minimal release configuration.`), confirm empty commits.
    New upstream files are placed where Restructure moves their siblings;
