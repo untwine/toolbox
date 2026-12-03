@@ -4,7 +4,7 @@ from dataclasses import replace
 from unittest import mock
 
 from tests.fake_world import FakeWorld
-from tests.helpers import TempTest, needs_filter_repo
+from tests.helpers import TempTest, needs_filter_repo, sh_git
 from untwine_cli import cli, report, report_html, sync
 
 TAG = "v26.11"
@@ -89,3 +89,20 @@ class ReportTest(TempTest):
         self.assertEqual(out.getvalue().strip(), str(page))
         self.assertIn("pxr-foo", page.read_text())
         opened.assert_called_once_with(page.as_uri())
+
+    def test_github_web(self):
+        for url in ("git@github.com:PixarAnimationStudios/OpenUSD.git", "https://github.com/PixarAnimationStudios/OpenUSD",
+                    "https://github.com/PixarAnimationStudios/OpenUSD.git"):
+            self.assertEqual(report_html.github_web(url), "https://github.com/PixarAnimationStudios/OpenUSD")
+        self.assertIsNone(report_html.github_web("/tmp/OpenUSD"))
+
+    def test_upstream_commits_link_to_openusd(self):
+        with mock.patch("untwine_cli.report_html.github_web", return_value="https://github.com/o/OpenUSD"):
+            links = report_html.upstream_links(self.world.m, TAG, "pxr-foo")
+            page = report_html.render(self.world.m, TAG, [self.report], diffs=False)
+        self.assertEqual(len(links), len(self.report.upstream_commits))
+        short = self.report.upstream_commits[0].split(" ", 1)[0]
+        upstream_sha = sh_git(self.world.upstream, "rev-parse", "v26.11")
+        self.assertEqual(links[short], f"https://github.com/o/OpenUSD/commit/{upstream_sha}")
+        self.assertIn(f'href="https://github.com/o/OpenUSD/commit/{upstream_sha}"', page)
+        self.assertIn('href="https://github.com/untwine/pxr-foo/commit/', page)

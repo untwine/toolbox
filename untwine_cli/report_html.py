@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from html import escape
 from pathlib import Path
 
-from . import report
+from . import github, gitutil, report, state, upstream
 from .manifest import Manifest
 
 CSS = """
@@ -37,14 +38,48 @@ details { margin: 6px 0; } summary { cursor: pointer; color: var(--muted); }
 CI_TEXT = {"pass": "passed", "fail": "failed", "pending": "running", "none": "no run", None: "not pushed"}
 
 
+def github_web(url: str) -> str | None:
+    """https://github.com/<owner>/<repo> for a GitHub clone URL, else None."""
+    found = re.match(r"^(?:git@github\.com:|https://github\.com/)([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return f"https://github.com/{found.group(1)}" if found else None
+
+
+def upstream_links(m: Manifest, tag: str, name: str) -> dict[str, str]:
+    """Short filtered sha -> OpenUSD commit URL, matched on author time, email and subject."""
+    base, path, mirror = github_web(m.upstream_url), m.repos[name].upstream, upstream.mirror_path(m)
+    if not base or not path or not mirror.is_dir():
+        return {}
+
+    def index(repo: Path, *args: str) -> dict[tuple[str, ...], list[str]]:
+        proc = gitutil.run(repo, "log", "--format=%h%x00%H%x00%at%x00%ae%x00%s", *args, check=False)
+        found: dict[tuple[str, ...], list[str]] = {}
+        for line in proc.stdout.decode(errors="replace").splitlines():
+            short, full, *key = line.split("\0")
+            found.setdefault(tuple(key), []).append(full if repo == mirror else short)
+        return found
+
+    ours = index(m.repo_path(name), f"{state.ref(tag, 'old-open-usd')}..{state.ref(tag, 'upstream')}")
+    theirs = index(mirror, f"{m.openusd}..{tag}", "--", path)
+    return {shorts[0]: f"{base}/commit/{theirs[key][0]}" for key, shorts in ours.items()
+            if len(shorts) == 1 and len(theirs.get(key, [])) == 1}
+
+
+def _sha(sha: str | None, url: str | None) -> str:
+    text = escape((sha or "-")[:12])
+    return f'<a href="{escape(url)}"><code>{text}</code></a>' if sha and url else f"<code>{text}</code>"
+
+
 def _badge(text: str, cls: str | None = None) -> str:
     return f'<span class="badge {escape(cls or text)}">{escape(text)}</span>'
 
 
-def _items(items: list[str]) -> str:
+def _items(items: list[str], links: dict[str, str] | None = None) -> str:
     out = []
     for item in items:
-        if len(item) > 240:
+        short, _, rest = item.partition(" ")
+        if links and short in links:
+            out.append(f"<li>{_sha(short, links[short])} {escape(rest)}</li>")
+        elif len(item) > 240:
             out.append(f"<li><details><summary>{escape(item[:200])}…</summary><code>{escape(item)}</code></details></li>")
         else:
             out.append(f"<li>{escape(item)}</li>")
@@ -106,18 +141,20 @@ def _repo(m: Manifest, tag: str, r: report.RepoReport, diffs: bool) -> str:
         out += ["<h3 class=\"needs-attention\">Needs attention</h3>", _items(status.attention)]
     if status.review:
         out += ["<h3>For review</h3>", _items(status.review)]
+    clone, web = m.repo_path(r.name), f"https://github.com/{github.slug(m, r.name)}"
+    pushed = bool(status.tip) and gitutil.rev(clone, state.ref(tag, "pushed-main")) == status.tip
     out.append("<h3>Untwine commits</h3><table><tr><th>old</th><th>new</th><th>resolution</th><th>subject</th></tr>")
     for row in r.rows:
         files = f'<details><summary>{len(row.files)} file(s)</summary><code>{"<br>".join(escape(f) for f in row.files)}</code></details>' if row.files else ""
-        out.append(f"<tr><td><code>{escape(row.source[:12])}</code></td><td><code>{escape((row.new or '-')[:12])}</code></td>"
+        new_url = f"{web}/commit/{row.new}" if pushed and row.new else None
+        out.append(f"<tr><td>{_sha(row.source, f'{web}/commit/{row.source}')}</td><td>{_sha(row.new, new_url)}</td>"
                    f"<td>{_badge(row.resolution)}</td><td>{escape(row.subject)}{files}</td></tr>")
     out.append("</table>")
     out.append(f"<details><summary>Upstream commits ({len(r.upstream_commits)})</summary>"
-               + _items(r.upstream_commits) + "</details>")
+               + _items(r.upstream_commits, upstream_links(m, tag, r.name)) + "</details>")
     if r.changed_files is not None:
         out.append(f'<p class="muted">Files changed relative to the old main: {r.changed_files}</p>')
     if diffs and status.tip:
-        clone = m.repo_path(r.name)
         out.append("<details><summary>Range diff of Untwine commits</summary>"
                    + _pre(report.range_diff(clone, tag), range_diff_class) + "</details>")
         out.append("<details><summary>Version changes</summary>"
