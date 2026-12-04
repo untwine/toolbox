@@ -34,6 +34,7 @@ details { margin: 6px 0; } summary { cursor: pointer; color: var(--muted); }
 .add { background: var(--add); } .del { background: var(--del); } .hunk { background: var(--hunk); }
 .patch-add { background: var(--patch-add); } .patch-del { background: var(--patch-del); }
 .commit { font-weight: 700; background: var(--panel); border-top: 1px solid var(--line); }
+section { transition: background 1s; } section.changed { background: var(--hunk); }
 """
 CI_TEXT = {"pass": "passed", "fail": "failed", "pending": "running", "none": "no run", None: "not pushed"}
 
@@ -162,14 +163,26 @@ def _repo(m: Manifest, tag: str, r: report.RepoReport, diffs: bool) -> str:
     return "\n".join(out)
 
 
-def render(m: Manifest, tag: str, reports: list[report.RepoReport], *, diffs: bool = True) -> str:
-    title = f"Untwine {m.openusd} → {tag}"
+def title(m: Manifest, tag: str) -> str:
+    return f"Untwine {m.openusd} → {tag}"
+
+
+def sections(m: Manifest, tag: str, reports: list[report.RepoReport], *, diffs: bool = True) -> dict[str, str]:
+    """The overview and each repository as `<section>` elements, keyed by 'overview' or the repository name."""
     reports = sorted(reports, key=lambda r: (r.level, r.name))
-    body = [f"<h1>{escape(title)}</h1>", _overview(m, tag, reports)]
-    body += [_repo(m, tag, r, diffs) for r in reports]
+    parts = {"overview": _overview(m, tag, reports)} | {r.name: _repo(m, tag, r, diffs) for r in reports}
+    return {key: f'<section data-section="{escape(key)}">{html}</section>' for key, html in parts.items()}
+
+
+def page(page_title: str, body: str) -> str:
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{escape(title)}</title>'
-            f"<style>{CSS}</style></head><body>" + "\n".join(body) + "</body></html>\n")
+            f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{escape(page_title)}</title>'
+            f"<style>{CSS}</style></head><body>{body}</body></html>\n")
+
+
+def render(m: Manifest, tag: str, reports: list[report.RepoReport], *, diffs: bool = True) -> str:
+    body = [f"<h1>{escape(title(m, tag))}</h1>", *sections(m, tag, reports, diffs=diffs).values()]
+    return page(title(m, tag), "\n".join(body))
 
 
 def write(m: Manifest, tag: str, reports: list[report.RepoReport], *, name: str | None = None) -> Path:

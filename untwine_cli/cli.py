@@ -140,7 +140,32 @@ def _status_run(m: Manifest, args: argparse.Namespace) -> int:
     return 0
 
 
+def _serve_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--tag")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--interval", type=float, default=15, help="seconds between refreshes (default 15)")
+    p.add_argument("--no-github", action="store_true", help="do not query CI")
+    p.add_argument("--no-open", action="store_true", help="do not open a browser")
+
+
+def _serve_run(m: Manifest, args: argparse.Namespace) -> int:
+    import webbrowser
+    from . import github, serve
+    tag = current_tag(m, args.tag)
+    use_github = not args.no_github and github.available()
+    print("collecting the status…")
+
+    def opened(url: str) -> None:
+        print(f"serving {url} (refreshed every {args.interval:g}s, Ctrl-C to stop)")
+        if not args.no_open:
+            webbrowser.open(url)
+
+    serve.serve(m, tag, port=args.port, interval=args.interval, use_github=use_github, opened=opened)
+    return 0
+
+
 COMMANDS.append(("status", "show the release in progress", _status_args, _status_run))
+COMMANDS.append(("serve", "serve the status page and keep it up to date", _serve_args, _serve_run))
 
 
 def _push_args(p: argparse.ArgumentParser) -> None:

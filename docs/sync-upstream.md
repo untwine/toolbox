@@ -9,7 +9,8 @@
    is accepted when its `dev` parent is in the new history with the same tree;
    `open-usd` then moves to the filtered release without fast-forwarding.
 2. `./untwine status` and `./untwine status <repo>` for each repository that
-   is not `verified`:
+   is not `verified`. `./untwine serve` keeps the same report open in a
+   browser and updates it as sync, finalize, CI and promote move on:
    * **Stopped conflict.** Fix the listed files in the worktree using
      [`source-transformations.md`](source-transformations.md): rebuild the
      file from the new upstream content plus the standard transformations,
