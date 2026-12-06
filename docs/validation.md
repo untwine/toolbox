@@ -75,6 +75,8 @@ Build and packaging ([`packaging.md`](packaging.md),
 * `AGENTS.md` identical to `AGENTS_MD` in `untwine_cli/verify.py`, pointing to
   this toolbox
 * `pytest-cmake` only alongside a Python-bound module
+* every upstream Python test that upstream runs reaches `ctest`: named
+  `test_*.py`, or listed under `TEST_PATHS`
 * Windows test `PATH` includes `onetbb`
 * `LIBRARY_PATH_PREPEND` retained for Python tests (required on Windows)
 * test plugins built from `test/plugins/<Name>/`, bound with `$<TARGET_FILE:...>`

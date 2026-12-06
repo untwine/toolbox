@@ -392,6 +392,13 @@ for it would be dead infrastructure. Do not add it merely because a sibling
 repository has it; add it only alongside that repository's own Python-bound
 module and its own `pytest_discover_tests` call.
 
+Without `TEST_PATHS`, `pytest_discover_tests` only finds files named
+`test_*.py`, so those repositories rename the upstream tests they run
+(`testTsBugs.py` becomes `test_TsBugs.py`). A file that keeps its upstream
+name is silently never run: no error, just a test missing from `ctest`.
+`pxr-ts` lost `testTsSplineBreakdown.py` this way. Listing the files under
+`TEST_PATHS` instead, as `pxr-sdf` does, keeps the upstream names.
+
 A repository whose plain C++ tests need baseline/diff comparison (not a
 Python-bound module) uses a small Python test-wrapper script invoked
 directly from `add_test(...)`, independent of `pytest-cmake`. Porting that
