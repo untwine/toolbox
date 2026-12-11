@@ -6,7 +6,7 @@ upstream_url = "git@github.com:PixarAnimationStudios/OpenUSD.git"
 github_org = "untwine"
 
 [release]
-openusd = "v26.08"
+openusd = "v26.11.1"
 tbb = "2023.1.0"
 
 [repos.pxr-tbb]
