@@ -515,7 +515,9 @@ published. A dormant or preventive fix still belongs in its owning commit.
 When the published version is actually broken:
 
 1. PyPI never replaces the file of a published version. Append a trailing
-   numeric segment: `2023.1.0` -> `2023.1.0.1`.
+   numeric segment: `2023.1.0` -> `2023.1.0.1`. Bump `pyproject-dev.toml`
+   too when the fix touches compiled code: the `-dev` wheel bundles its own
+   copy of the library, so it ships the bug as well.
 2. Check every sibling for a pin on the fixed package. A wildcard on the
    changed segment (`pxr-tbb-dev==2023.1.0.*`) already accepts the bump; an
    exact pin must be updated alongside the fix.
