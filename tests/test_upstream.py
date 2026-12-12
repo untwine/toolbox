@@ -108,6 +108,13 @@ class ParseTest(TempTest):
                          (upstream.TestPlugin("TestTfPlugin", ("tf", "arch"), ("testenv/TestTfPlugin.cpp",), "TfPlugins"),))
         self.assertEqual(upstream.parse_pxr_library(TF).test_plugins, ())
 
+    def test_test_plugins_renamed_macro(self):
+        text = TF + ("pxr_build_test_plugin(TestTfPlugin\n    LIBRARIES\n        tf\n"
+                     "    CPPFILES\n        testenv/TestTfPlugin_a.cpp\n        testenv/TestTfPlugin_b.cpp\n)\n")
+        self.assertEqual(upstream.parse_pxr_library(text).test_plugins,
+                         (upstream.TestPlugin("TestTfPlugin", ("tf",),
+                                              ("testenv/TestTfPlugin_a.cpp", "testenv/TestTfPlugin_b.cpp")),))
+
     def test_unused_tests(self):
         text = TF + ("pxr_build_test(testTfA\n    CPPFILES\n        testenv/testTfA.cpp\n)\n"
                      "pxr_build_test(testTfB\n    CPPFILES\n        testenv/testTfB.cpp\n)\n"

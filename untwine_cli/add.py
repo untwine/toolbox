@@ -118,11 +118,12 @@ def _dep_of(line: str, names: set[str]) -> str | None:
 def _swap(line: str, old: str, new: str) -> str:
     line = re.sub(rf"pxr-{old}\b", f"pxr-{new}", line)
     line = re.sub(rf"pxr::{old}\b", f"pxr::{new}", line)
-    line = line.replace(f"<pxr/{old}/", f"<pxr/{new}/")
+    line = line.replace(f"<pxr/{old}/", f"<pxr/{new}/").replace(f"/{old}/resources/", f"/{new}/resources/")
     return re.sub(rf"\b{old.upper()}_INTERNAL_NS\b", f"{new.upper()}_INTERNAL_NS", line)
 
 
-def rewrite_deps(text: str, old_deps: list[str], new_deps: list[str], python_of: dict[str, bool]) -> str:
+def rewrite_deps(text: str, old_deps: list[str], new_deps: list[str], python_of: dict[str, bool],
+                 plug_info: set[str] = frozenset()) -> str:
     """Rewrite each run of consecutive per-dependency lines for the new dependency list."""
     names = set(old_deps)
     lines = text.splitlines(keepends=True)
@@ -131,6 +132,7 @@ def rewrite_deps(text: str, old_deps: list[str], new_deps: list[str], python_of:
     while i < len(lines):
         dep = _dep_of(lines[i], names)
         forward = "python_version" in lines[i]
+        resource = "/resources/plugInfo" in lines[i]
         if dep is None or (dep == "boost" and not forward):
             out.append(lines[i])
             i += 1
@@ -138,12 +140,18 @@ def rewrite_deps(text: str, old_deps: list[str], new_deps: list[str], python_of:
         block = []
         while i < len(lines):
             d = _dep_of(lines[i], names)
-            if d is None or ("python_version" in lines[i]) != forward or (d == "boost" and not forward):
+            if (d is None or ("python_version" in lines[i]) != forward or (d == "boost" and not forward)
+                    or ("/resources/plugInfo" in lines[i]) != resource):
                 break
             block.append((d, lines[i]))
             i += 1
         template_dep, template = block[0]
-        targets = [d for d in new_deps if python_of[d]] if forward else [d for d in new_deps if d != "boost"]
+        if resource:
+            targets = [d for d in new_deps if d in plug_info]
+        elif forward:
+            targets = [d for d in new_deps if python_of[d]]
+        else:
+            targets = [d for d in new_deps if d != "boost"]
         out += [_swap(template, template_dep, d) for d in targets]
     return "".join(out)
 
@@ -235,18 +243,23 @@ def openusd_license(text: str) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def _restructure(m: Manifest, target: Path, lib: str, mirror: Path, tag: str, deps: list[str]) -> None:
+def _restructure(m: Manifest, target: Path, lib: str, mirror: Path, tag: str, deps: list[str],
+                 python_files: tuple[str, ...] = ()) -> None:
     dropped_subst = False
+    rules = (*((re.escape(f), f"src/python/{f}") for f in python_files), *transform.DEFAULT_RULES)
     for path in sorted(gitutil.paths(target, "HEAD")):
         if path == "CMakeLists.txt":
             continue
-        destination, _ = transform.rule_target(transform.DEFAULT_RULES, lib, path)
+        destination, _ = transform.rule_target(rules, lib, path)
         data = gitutil.blob(target, "HEAD", path)
         dropped_subst |= data.startswith(b"#!/pxrpythonsubst")
         (target / destination).parent.mkdir(parents=True, exist_ok=True)
         if destination != path:
             gitutil.run(target, "mv", "--", path, destination)
         (target / destination).write_bytes(transform.transform_bytes(data, lib))
+    for folder in sorted((p for p in target.rglob("*") if p.is_dir() and ".git" not in p.parts), reverse=True):
+        if not any(folder.iterdir()):
+            folder.rmdir()
     upstream_notice = gitutil.blob(mirror, tag, "NOTICE.txt")
     (target / "NOTICE.txt").write_text(notice(upstream_notice and upstream_notice.decode(), lib))
     license_text = gitutil.blob(mirror, tag, "LICENSE.txt")
@@ -308,7 +321,7 @@ def _test_plugins(target: Path, lib: str, plugins: tuple[upstream.TestPlugin, ..
         sources = []
         for cpp in plugin.cppfiles:
             source = "test/" + cpp.removeprefix("testenv/")
-            name = "plugin.cpp" if len(plugin.cppfiles) == 1 else Path(source).name
+            name = "plugin.cpp" if len(plugin.cppfiles) == 1 else Path(source).name.removeprefix(f"{plugin.name}_")
             gitutil.run(target, "mv", "--", source, f"test/plugins/{plugin.name}/{name}")
             sources.append(name)
         cmake = plugin_cmake(plugin, lib, sources)
@@ -345,6 +358,8 @@ def _configure(m: Manifest, target: Path, lib: str, sibling: Repo, deps: list[st
                library: upstream.PxrLibrary) -> None:
     clone = m.repo_path(sibling.name)
     python_of = {r.lib: r.has_python for r in m.libraries()}
+    plug_info = {r.lib for r in m.libraries() if m.repo_path(r.name).is_dir()
+                 and gitutil.blob(m.repo_path(r.name), "main", f"src/pxr/{r.lib}/plugInfo.json") is not None}
     old_deps = list(sibling.deps)
     for path in _config_paths(clone, sibling):
         data = gitutil.blob(clone, "main", path)
@@ -357,7 +372,7 @@ def _configure(m: Manifest, target: Path, lib: str, sibling: Repo, deps: list[st
             continue
         renamed = rename(text, sibling.lib, lib)
         odd = _odd_identifiers(text, renamed, lib)
-        text = rewrite_deps(renamed, old_deps, deps, python_of)
+        text = rewrite_deps(renamed, old_deps, deps, python_of, plug_info)
         text = re.sub(r"(?m)^([ \t]*)(description\s*=)",
                       lambda mo: f"{mo.group(1)}{_comment(path, f'{TODO} description (copied from {sibling.name})')}\n"
                                  f"{mo.group(1)}{mo.group(2)}", text)
@@ -413,7 +428,7 @@ def add(m: Manifest, lib: str, *, upstream_path: str | None = None, python: str 
         scratch = upstream.filter_subtree(mirror, tag, path, m.state_dir / "tmp")
         upstream.import_filtered(target, scratch, "refs/heads/open-usd")
         gitutil.run(target, "checkout", "--quiet", "-B", "main", "open-usd")
-        _restructure(m, target, lib, mirror, tag, deps)
+        _restructure(m, target, lib, mirror, tag, deps, library.sections.get("PYMODULE_FILES", ()))
         _configure(m, target, lib, sibling, deps, library)
         _append_manifest(m, name, path, shape, deps)
     except BaseException:

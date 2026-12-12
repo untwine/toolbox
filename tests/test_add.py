@@ -28,6 +28,9 @@ class AddTest(TempTest):
         self.assertIn("<pxr/foo/pxr.h>", (path / "src/pxr/qux/pxr.h.in").read_text())
         self.assertIn("#include <pxr/foo/bar.h>", (path / "src/pxr/qux/qux.h").read_text())
         self.assertTrue((path / "src/python/wrapQux.cpp").is_file())
+        self.assertTrue((path / "src/python/quxUtils.py").is_file())
+        self.assertTrue((path / "test/testQuxPlugin/data.txt").is_file())
+        self.assertFalse((path / "testenv").exists())
         self.assertEqual((path / "AGENTS.md").read_text(), verify.AGENTS_MD)
         self.assertFalse((path / "test/testQux.py").read_text().startswith("#!"))
         conan = (path / "conanfile.py").read_text()
@@ -42,7 +45,11 @@ class AddTest(TempTest):
         plugin = path / "test/plugins/TestQuxPlugin"
         self.assertEqual(sorted(p.name for p in plugin.iterdir()), ["CMakeLists.txt", "plugInfo.json", "plugin.cpp"])
         self.assertFalse((path / "test/TestQuxPlugin.cpp").exists())
-        self.assertEqual((path / "test/plugins/CMakeLists.txt").read_text(), "add_subdirectory(TestQuxPlugin)\n")
+        self.assertEqual((path / "test/plugins/CMakeLists.txt").read_text(),
+                         "add_subdirectory(TestQuxMulti)\nadd_subdirectory(TestQuxPlugin)\n")
+        multi = path / "test/plugins/TestQuxMulti"
+        self.assertEqual(sorted(p.name for p in multi.iterdir()), ["CMakeLists.txt", "first.cpp", "second.cpp"])
+        self.assertIn("add_library(TestQuxMulti SHARED first.cpp second.cpp)", (multi / "CMakeLists.txt").read_text())
         self.assertIn("target_link_libraries(TestQuxPlugin PUBLIC qux pxr::arch)", (plugin / "CMakeLists.txt").read_text())
         info = json.loads((plugin / "plugInfo.json").read_text())["Plugins"][0]
         self.assertEqual(info, {"Info": {}, "LibraryPath": "$<TARGET_FILE:TestQuxPlugin>", "Name": "TestQuxPlugin"})

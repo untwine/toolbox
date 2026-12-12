@@ -428,12 +428,16 @@ but not in the real automated `ctest --preset conan-release` run.
 
 ### Test plugins live in `test/plugins/<Name>/`
 
-Each upstream `pxr_build_test_shared_lib(<Name> ...)` becomes its own CMake
+Each upstream `pxr_build_test_plugin(<Name> ...)` (named
+`pxr_build_test_shared_lib` before OpenUSD v26.11) becomes its own CMake
 target in `test/plugins/<Name>/`, added from `test/plugins/CMakeLists.txt`
 (`add_subdirectory(<Name>)`, sorted) and pulled in by `add_subdirectory(plugins)`
 in `test/CMakeLists.txt`:
 
-* `plugin.cpp` (the upstream `testenv/<Name>.cpp` or `<Name>_plugin.cpp`)
+* `plugin.cpp` (the upstream `testenv/<Name>.cpp` or `<Name>_plugin.cpp`);
+  a plugin built from several files keeps their upstream names without the
+  `<Name>_` prefix (`TestSdrRegistry_discoveryPlugin.cpp` becomes
+  `discoveryPlugin.cpp`)
 * `plugInfo.json` (the upstream `testenv/<Name>_plugInfo.json`), with
   `"LibraryPath": "$<TARGET_FILE:<Name>>"` and no `Root`/`ResourcePath`
 * `CMakeLists.txt`:

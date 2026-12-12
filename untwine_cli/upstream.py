@@ -70,9 +70,9 @@ def _sections(tokens: list[str], where: str) -> dict[str, list[str]]:
 
 def parse_test_plugins(text: str) -> tuple[TestPlugin, ...]:
     plugins = []
-    for match in re.finditer(r"\bpxr_build_test_shared_lib\(([^)]*)\)", _strip_comments(text)):
-        name, *rest = match.group(1).split()
-        sections = _sections(rest, f"pxr_build_test_shared_lib({name})")
+    for match in re.finditer(r"\b(pxr_build_test_(?:shared_lib|plugin))\(([^)]*)\)", _strip_comments(text)):
+        name, *rest = match.group(2).split()
+        sections = _sections(rest, f"{match.group(1)}({name})")
         plugins.append(TestPlugin(name, tuple(sections.get("LIBRARIES", ())), tuple(sections.get("CPPFILES", ())),
                                   " ".join(sections.get("INSTALL_PREFIX", ()))))
     return tuple(plugins)

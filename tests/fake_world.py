@@ -80,15 +80,24 @@ QUX_CMAKE = textwrap.dedent("""\
 
         PYMODULE_FILES
             __init__.py
+            quxUtils.py
     )
 
-    pxr_build_test_shared_lib(TestQuxPlugin
+    pxr_build_test_plugin(TestQuxPlugin
         INSTALL_PREFIX QuxPlugins
         LIBRARIES
             arch
             qux
         CPPFILES
             testenv/TestQuxPlugin.cpp
+    )
+
+    pxr_build_test_plugin(TestQuxMulti
+        LIBRARIES
+            qux
+        CPPFILES
+            testenv/TestQuxMulti_first.cpp
+            testenv/TestQuxMulti_second.cpp
     )
 
     pxr_build_test(testQuxCpp
@@ -146,9 +155,13 @@ def extra_libraries() -> dict[str, str]:
         qux + "qux.cpp": LICENSE + '\n#include "pxr/pxr.h"\n#include "pxr/base/qux/qux.h"\n',
         qux + "module.cpp": MODULE_CPP, qux + "wrapQux.cpp": LICENSE + '\n#include "pxr/base/qux/qux.h"\n',
         qux + "__init__.py": "from pxr import Tf\n",
+        qux + "quxUtils.py": "def Helper():\n    pass\n",
+        qux + "testenv/testQuxPlugin/data.txt": "data\n",
         qux + "testenv/testQux.py": TEST_PY,
         qux + "testenv/TestQuxPlugin.cpp": LICENSE + '\n#include "pxr/base/qux/qux.h"\n',
         qux + "testenv/TestQuxPlugin_plugInfo.json": QUX_PLUG_INFO,
+        qux + "testenv/TestQuxMulti_first.cpp": LICENSE + '\n#include "pxr/base/qux/qux.h"\n',
+        qux + "testenv/TestQuxMulti_second.cpp": LICENSE + '\n#include "pxr/base/qux/qux.h"\n',
         "pxr/base/zed/CMakeLists.txt": "pxr_library(zed\n    LIBRARIES\n        arch\n        nope\n)\n",
         "pxr/base/nope/CMakeLists.txt": "pxr_library(nope\n    LIBRARIES\n        arch\n)\n",
         "pxr/base/dup/CMakeLists.txt": "pxr_library(dup\n    LIBRARIES\n        arch\n)\n",

@@ -40,6 +40,22 @@ class RewriteTest(TempTest):
             '    "pxr-boost-dev==26.8.*",\n'
         ))
 
+    def test_rewrite_plug_info_blocks_keeps_dependencies_with_resources(self):
+        text = (
+            'set(_plugins\n'
+            '    "$<TARGET_FILE_DIR:pxr::sdf>/usd/sdf/resources/plugInfo.json"\n'
+            '    "$<TARGET_FILE_DIR:pxr::ar>/usd/ar/resources/plugInfo.json"\n'
+            ')\n'
+        )
+        python_of = {"arch": False, "tf": True, "ar": True, "sdf": True, "boost": True}
+        self.assertEqual(add.rewrite_deps(text, ["arch", "sdf", "ar", "boost"], ["arch", "tf", "ar", "sdf", "boost"],
+                                          python_of, plug_info={"ar", "sdf"}), (
+            'set(_plugins\n'
+            '    "$<TARGET_FILE_DIR:pxr::ar>/usd/ar/resources/plugInfo.json"\n'
+            '    "$<TARGET_FILE_DIR:pxr::sdf>/usd/sdf/resources/plugInfo.json"\n'
+            ')\n'
+        ))
+
     def test_openusd_license_keeps_only_its_own_section(self):
         bar = "=" * 60
         text = (f"{bar}\nOpenUSD\n{bar}\n\nTerms of the license \n  continued.\t\n\n\n"
