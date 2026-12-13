@@ -66,7 +66,7 @@ def collect(m: Manifest, tag: str, name: str, *, use_github: bool = False) -> Re
     if status.tip:
         changed = len(gitutil.git(clone, "diff", "--name-only", state.ref(tag, "old-main"), status.tip).splitlines())
     result = RepoReport(name, manifest.level_map(m)[name], status, commits, rows, changed)
-    for dep in (f"pxr-{d}" for d in (*m.repos[name].deps, *m.repos[name].test_deps)):
+    for dep in map(manifest.package, (*m.repos[name].deps, *m.repos[name].test_deps)):
         dep_clone = m.repo_path(dep)
         if (dep_clone.is_dir() and gitutil.ref_exists(dep_clone, state.ref(tag, "old-main"))
                 and not gitutil.ref_exists(dep_clone, state.ref(tag, "promoted"))):

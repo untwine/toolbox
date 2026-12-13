@@ -42,7 +42,7 @@ def ci_state(m: Manifest, tag: str, name: str) -> str | None:
 
 
 def _unpromoted_deps(m: Manifest, tag: str, repo: manifest.Repo) -> list[str]:
-    names = [f"pxr-{dep}" for dep in (*repo.deps, *repo.test_deps)]
+    names = [manifest.package(dep) for dep in (*repo.deps, *repo.test_deps)]
     return [n for n in names if _in_release(m, tag, n) and not gitutil.ref_exists(m.repo_path(n), state.ref(tag, "promoted"))]
 
 
@@ -61,7 +61,7 @@ def push_ci(m: Manifest, tag: str, name: str, *, confirm: Confirm) -> list[str]:
     workflows = ci_workflows(m, tag, repo.name)
     lines = [f"{github.slug(m, repo.name)}: {branch} {(old or 'new')[:12]} -> {new[:12]}, then run "
              + (", ".join(workflows) or "no CI workflow")]
-    deps = [f"pxr-{d}" for d in (*repo.deps, *repo.test_deps) if _in_release(m, tag, f"pxr-{d}")]
+    deps = [p for p in map(manifest.package, (*repo.deps, *repo.test_deps)) if _in_release(m, tag, p)]
     if deps and workflows:
         lines.append(f"CI builds against the Conan packages of {', '.join(deps)}: "
                      f"are they published at {manifest.version_forms(tag)[1]}?")

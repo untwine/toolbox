@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import UntwineError, gitutil, transform
+from . import UntwineError, gitutil, manifest, transform
 from .manifest import Manifest, Repo, transitive_deps
 
 RESTRUCTURE = "Restructure the '{lib}' library as a standalone package."
@@ -18,9 +18,9 @@ AI_ATTRIBUTION = re.compile(r"co-authored-by|claude|generated with", re.I)
 QUOTED = re.compile(r'^[ \t]*(?:///[ \t]*)?#[ \t]*include[ \t]+"pxr/')
 OLD_PATH = re.compile(r'^[ \t]*#[ \t]*include[ \t]+[<"]pxr/(base|external|usd|imaging)/[^/>"]+/')
 MONOLITHIC_NS = re.compile(r"\bPXR_NAMESPACE_(OPEN|CLOSE)_SCOPE\b")
-REQUIRES = re.compile(r'self\.requires\("pxr-([a-z]+)/')
-TEST_REQUIRES = re.compile(r'self\.test_requires\("pxr-([a-z]+)/')
-EXACT_PIN = re.compile(r'"pxr-[a-z]+(?:-dev)?==[0-9.]+"')
+REQUIRES = re.compile(r'self\.requires\("(pxr-[a-z0-9-]+)/')
+TEST_REQUIRES = re.compile(r'self\.test_requires\("(pxr-[a-z0-9-]+)/')
+EXACT_PIN = re.compile(r'"pxr-[a-z0-9-]+==[0-9.]+"')
 PLUG_INFO_PLACEHOLDER = re.compile(r"@(?:TEST_)?PLUG_INFO_[A-Z_]+@")
 INSTALLED_PLUGINS = re.compile(r"['\"/][A-Z][a-z]+Plugins\b")
 AGENTS_MD = """\
@@ -114,15 +114,16 @@ def _conan(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     if "builddirs" not in text:
         found.append(Finding("conan", "builddirs does not expose the installed CMake config"))
     requires, test_requires = set(REQUIRES.findall(text)), set(TEST_REQUIRES.findall(text))
-    if requires != set(repo.deps):
-        found.append(Finding("deps", f"conanfile.py requires {sorted(requires)} but untwine.toml declares {sorted(repo.deps)}"))
-    if test_requires != set(repo.test_deps):
-        found.append(Finding("deps", f"conanfile.py test-requires {sorted(test_requires)} but untwine.toml declares {sorted(repo.test_deps)}"))
+    deps, test_deps = {manifest.package(d) for d in repo.deps}, {manifest.package(d) for d in repo.test_deps}
+    if requires != deps:
+        found.append(Finding("deps", f"conanfile.py requires {sorted(requires)} but untwine.toml declares {sorted(deps)}"))
+    if test_requires != test_deps:
+        found.append(Finding("deps", f"conanfile.py test-requires {sorted(test_requires)} but untwine.toml declares {sorted(test_deps)}"))
     if '"python_version"' in text:
         for dep in sorted(requires):
-            other = m.repos.get(f"pxr-{dep}")
-            if other and other.has_python and f'options["pxr-{dep}"].python_version' not in text:
-                found.append(Finding("python-forward", f"conanfile.py does not forward python_version to pxr-{dep}"))
+            other = m.repos.get(dep)
+            if other and other.has_python and f'options["{dep}"].python_version' not in text:
+                found.append(Finding("python-forward", f"conanfile.py does not forward python_version to {dep}"))
     return found
 
 

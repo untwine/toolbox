@@ -11,7 +11,7 @@ from . import UntwineError
 
 KINDS = ("library", "special", "support")
 PYTHON = ("none", "optional", "required")
-_REPO_KEYS = {"kind", "upstream", "python", "deps", "test_deps", "extra_deps", "path_rules"}
+_REPO_KEYS = {"lib", "kind", "upstream", "python", "deps", "test_deps", "extra_deps", "path_rules"}
 _TAG = re.compile(r"^v(\d{2})\.(\d{2})(?:\.\d+)?$")
 
 
@@ -29,10 +29,12 @@ class Repo:
     test_deps: tuple[str, ...] = ()
     extra_deps: dict[str, str] = field(default_factory=dict)
     path_rules: tuple[tuple[str, str], ...] = ()
+    lib: str = ""
 
-    @property
-    def lib(self) -> str:
-        return self.name.removeprefix("pxr-")
+    def __post_init__(self):
+        if not self.lib:
+            first, *rest = self.name.removeprefix("pxr-").split("-")
+            object.__setattr__(self, "lib", first + "".join(w.capitalize() for w in rest))
 
     @property
     def has_python(self) -> bool:
@@ -60,6 +62,11 @@ class Manifest:
         return [r for r in self.repos.values() if r.kind != "support"]
 
 
+def package(lib: str) -> str:
+    """Repository, Conan and PyPI name of a library: usdGeom is pxr-usd-geom."""
+    return "pxr-" + re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", lib).lower()
+
+
 def version_forms(tag: str) -> tuple[str, str]:
     match = _TAG.match(tag)
     if not match:
@@ -71,6 +78,8 @@ def version_forms(tag: str) -> tuple[str, str]:
 def _repo(name: str, spec: dict) -> Repo:
     if not name.startswith("pxr-"):
         raise ManifestError(f"repository {name!r} must be named pxr-<lib>")
+    if "lib" in spec and package(spec["lib"]) != name:
+        raise ManifestError(f"{name}: library {spec['lib']!r} must be in a repository named {package(spec['lib'])}")
     unknown = set(spec) - _REPO_KEYS
     if unknown:
         raise ManifestError(f"{name}: unknown keys {sorted(unknown)}")
@@ -86,6 +95,7 @@ def _repo(name: str, spec: dict) -> Repo:
         deps=tuple(spec.get("deps", ())), test_deps=tuple(spec.get("test_deps", ())),
         extra_deps=dict(spec.get("extra_deps", {})),
         path_rules=tuple((rule["match"], rule["to"]) for rule in spec.get("path_rules", ())),
+        lib=spec.get("lib", ""),
     )
 
 
@@ -118,9 +128,9 @@ def levels(m: Manifest) -> list[list[str]]:
                 raise ManifestError(f"{repo.name}: extra dependency {dep!r} is not listed in deps")
         needs = set()
         for dep in (*repo.deps, *repo.test_deps):
-            if f"pxr-{dep}" not in m.repos:
+            if package(dep) not in m.repos or m.repos[package(dep)].lib != dep:
                 raise ManifestError(f"{repo.name}: unknown dependency {dep!r}")
-            needs.add(f"pxr-{dep}")
+            needs.add(package(dep))
         graph[repo.name] = needs
     result: list[list[str]] = []
     placed: set[str] = set()
@@ -152,5 +162,5 @@ def transitive_deps(m: Manifest, repo: Repo) -> set[str]:
         dep = stack.pop()
         if dep not in seen:
             seen.add(dep)
-            stack.extend(m.repos[f"pxr-{dep}"].deps)
+            stack.extend(m.repos[package(dep)].deps)
     return seen

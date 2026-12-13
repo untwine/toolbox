@@ -85,13 +85,15 @@ def rename(text: str, old: str, new: str) -> str:
     keep = {f"\x00{i}\x00": token for i, token in enumerate(PROTECTED)}
     for placeholder, token in keep.items():
         text = text.replace(token, placeholder)
+    package = "\x00package\x00"
+    text = re.sub(rf"(?<![a-z0-9-]){re.escape(manifest.package(old))}(?![a-z0-9])", package, text)
     cap_old, cap_new = old[:1].upper() + old[1:], new[:1].upper() + new[1:]
     text = re.sub(rf"(?<![A-Za-z0-9]){re.escape(old)}(?![a-z0-9])", new, text)
     text = re.sub(rf"(?<![A-Z]){re.escape(cap_old)}(?![a-z])", cap_new, text)
     text = re.sub(rf"(?<![A-Za-z0-9]){re.escape(old.upper())}(?![A-Z])", new.upper(), text)
     for placeholder, token in keep.items():
         text = text.replace(placeholder, token)
-    return text
+    return text.replace(package, manifest.package(new))
 
 
 def _comment(path: str, text: str) -> str:
@@ -103,20 +105,22 @@ def _comment(path: str, text: str) -> str:
 def _odd_identifiers(original: str, renamed: str, lib: str) -> list[str]:
     """Renamed lines that still name the library outside the known package and macro patterns."""
     cap, up = lib[:1].upper() + lib[1:], lib.upper()
-    safe = re.compile(rf"pxr[-/_.:]+{lib}\b|Pxr{cap}|pxr\.{cap}|PXR_{up}_H|{up}_(?:API|EXPORTS|INTERNAL_NS|"
-                      rf"NAMESPACE_\w+|(?:MAJOR_|MINOR_|PATCH_)?VERSION)\b|\(\s*{lib}\b|TARGETS\s+{lib}\b")
+    safe = re.compile(rf"{re.escape(manifest.package(lib))}\b|pxr[/_.:]+{lib}\b|Pxr{cap}|pxr\.{cap}|PXR_{up}_H|"
+                      rf"{up}_(?:API|EXPORTS|INTERNAL_NS|NAMESPACE_\w+|(?:MAJOR_|MINOR_|PATCH_)?VERSION)\b|"
+                      rf"\(\s*{lib}\b|TARGETS\s+{lib}\b")
     forms = re.compile(rf"(?<![A-Za-z0-9]){lib}(?![a-z0-9])|(?<![A-Z]){cap}(?![a-z])|(?<![A-Za-z0-9]){up}(?![A-Z])")
     return [line.strip() for before, line in zip(original.splitlines(), renamed.splitlines())
             if before != line and forms.search(safe.sub("", line))]
 
 
 def _dep_of(line: str, names: set[str]) -> str | None:
-    found = {d for d in names if re.search(rf"pxr-{d}\b|pxr::{d}\b|<pxr/{d}/pxr\.h>|\b{d.upper()}_INTERNAL_NS\b", line)}
+    found = {d for d in names if re.search(rf"{re.escape(manifest.package(d))}(?:-dev)?(?![a-z0-9-])|pxr::{d}\b|"
+                                           rf"<pxr/{d}/pxr\.h>|\b{d.upper()}_INTERNAL_NS\b", line)}
     return found.pop() if len(found) == 1 else None
 
 
 def _swap(line: str, old: str, new: str) -> str:
-    line = re.sub(rf"pxr-{old}\b", f"pxr-{new}", line)
+    line = re.sub(rf"{re.escape(manifest.package(old))}\b", manifest.package(new), line)
     line = re.sub(rf"pxr::{old}\b", f"pxr::{new}", line)
     line = line.replace(f"<pxr/{old}/", f"<pxr/{new}/").replace(f"/{old}/resources/", f"/{new}/resources/")
     return re.sub(rf"\b{old.upper()}_INTERNAL_NS\b", f"{new.upper()}_INTERNAL_NS", line)
@@ -394,8 +398,9 @@ def _configure(m: Manifest, target: Path, lib: str, sibling: Repo, deps: list[st
     gitutil.run(target, "commit", "--quiet", "-F", "-", input=message.encode())
 
 
-def _append_manifest(m: Manifest, name: str, path: str, python: str, deps: list[str]) -> None:
-    entry = f'\n[repos.{name}]\nupstream = "{path}"\npython = "{python}"\n'
+def _append_manifest(m: Manifest, name: str, lib: str, path: str, python: str, deps: list[str]) -> None:
+    entry = f'\n[repos.{name}]\n' + (f'lib = "{lib}"\n' if Repo(name).lib != lib else "")
+    entry += f'upstream = "{path}"\npython = "{python}"\n'
     if deps:
         entry += "deps = [" + ", ".join(f'"{d}"' for d in deps) + "]\n"
     m.path.write_text(m.path.read_text().rstrip("\n") + "\n" + entry)
@@ -403,10 +408,9 @@ def _append_manifest(m: Manifest, name: str, path: str, python: str, deps: list[
 
 
 def add(m: Manifest, lib: str, *, upstream_path: str | None = None, python: str | None = None) -> tuple[Path, Repo]:
-    if not re.fullmatch(r"[a-z][a-z0-9]*", lib):
-        raise AddError(f"'{lib}': library names must be lowercase; camelCase libraries such as usdGeom need a "
-                       "package naming rule first (Conan package names are lowercase)")
-    name = f"pxr-{lib}"
+    if not _IDENTIFIER.fullmatch(lib):
+        raise AddError(f"'{lib}': library names start with a lowercase letter, then letters and digits")
+    name = manifest.package(lib)
     if name in m.repos:
         raise AddError(f"{name} is already in untwine.toml")
     target = m.repo_path(name)
@@ -430,7 +434,7 @@ def add(m: Manifest, lib: str, *, upstream_path: str | None = None, python: str 
         gitutil.run(target, "checkout", "--quiet", "-B", "main", "open-usd")
         _restructure(m, target, lib, mirror, tag, deps, library.sections.get("PYMODULE_FILES", ()))
         _configure(m, target, lib, sibling, deps, library)
-        _append_manifest(m, name, path, shape, deps)
+        _append_manifest(m, name, lib, path, shape, deps)
     except BaseException:
         shutil.rmtree(target, ignore_errors=True)
         m.path.write_text(manifest_text)

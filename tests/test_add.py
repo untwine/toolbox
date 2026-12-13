@@ -62,6 +62,31 @@ class AddTest(TempTest):
         self.assertIn("#   built but never run upstream, leave out: testQuxUnused",
                       add._todo_block(self.world.m.repos["pxr-foo"], library, []))
 
+    def test_add_names_camel_case_libraries_in_kebab_case(self):
+        path, _ = add.add(self.world.m, "fooView")
+        self.assertEqual(path.name, "pxr-foo-view")
+        m = manifest.load(self.world.manifest_path)
+        repo = m.repos["pxr-foo-view"]
+        self.assertEqual((repo.lib, repo.upstream, repo.deps), ("fooView", "pxr/usd/fooView", ("arch", "foo", "boost")))
+        self.assertEqual({f.check for f in verify.run_checks(path, m, repo)}, {"todo"})
+        self.assertTrue((path / "src/pxr/fooView/view.h").is_file())
+        self.assertTrue((path / "cmake/pxr-foo-view-config.cmake.in").is_file())
+        conan = (path / "conanfile.py").read_text()
+        self.assertIn('class PxrFooViewConan', conan)
+        self.assertIn('name = "pxr-foo-view"', conan)
+        self.assertIn('self.requires("pxr-foo/26.8")', conan)
+        self.assertIn('"share/cmake/pxr-foo-view"', conan)
+        self.assertIn('name = "pxr-foo-view"', (path / "pyproject.toml").read_text())
+        self.assertIn("project(pxr-foo-view", (path / "CMakeLists.txt").read_text())
+
+    def test_manifest_entry_spells_out_acronym_libraries(self):
+        add._append_manifest(self.world.m, "pxr-foo-ui", "fooUI", "pxr/usd/fooUI", "none", ["foo"])
+        add._append_manifest(self.world.m, "pxr-foo-geom", "fooGeom", "pxr/usd/fooGeom", "none", ["foo"])
+        text = self.world.manifest_path.read_text()
+        self.assertIn('[repos.pxr-foo-ui]\nlib = "fooUI"\n', text)
+        self.assertIn('[repos.pxr-foo-geom]\nupstream', text)
+        self.assertEqual(manifest.load(self.world.manifest_path).repos["pxr-foo-ui"].lib, "fooUI")
+
     def test_missing_dependency_lists_order(self):
         with self.assertRaisesRegex(add.AddError, "in this order: nope"):
             add.add(self.world.m, "zed")

@@ -14,6 +14,11 @@
      tests upstream builds but never runs listed for removal
      ([`packaging.md`](packaging.md)).
    It also adds the library to `untwine.toml`. Nothing remote is touched.
+   A camelCase library keeps its name in code (`pxr::usdGeom`,
+   `<pxr/usdGeom/...>`, `deps = ["usdGeom"]`) and gets a kebab-case package
+   name for the repository, Conan and PyPI (`pxr-usd-geom`), since Conan
+   names are lowercase. An acronym that the package name cannot spell back
+   (`usdUI` in `pxr-usd-ui`) is recorded with `lib = "usdUI"`.
 2. Resolve every `TODO(untwine): review` marker by amending the config
    commit: replace the copied source, header, Python, and test lists with
    the ones listed in the marker (from upstream's `pxr_library()`), and

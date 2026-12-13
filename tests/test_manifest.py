@@ -58,6 +58,26 @@ class ManifestTest(TempTest):
         with self.assertRaises(manifest.ManifestError):
             manifest.selected(m, ["pxr-nope"])
 
+    def test_camel_case_libraries_map_to_kebab_case_packages(self):
+        self.assertEqual(manifest.package("sdf"), "pxr-sdf")
+        self.assertEqual(manifest.package("usdGeom"), "pxr-usd-geom")
+        self.assertEqual(manifest.package("usdUI"), "pxr-usd-ui")
+        m = self.load(SAMPLE + textwrap.dedent("""
+            [repos.pxr-tf-geom]
+            upstream = "pxr/usd/tfGeom"
+            deps = ["tf"]
+
+            [repos.pxr-tf-ui]
+            lib = "tfUI"
+            upstream = "pxr/usd/tfUI"
+            deps = ["tfGeom"]
+            """))
+        self.assertEqual(m.repos["pxr-tf-geom"].lib, "tfGeom")
+        self.assertEqual(m.repos["pxr-tf-ui"].lib, "tfUI")
+        self.assertEqual(manifest.transitive_deps(m, m.repos["pxr-tf-ui"]), {"arch", "tf", "tfGeom"})
+        with self.assertRaisesRegex(manifest.ManifestError, "pxr-tf-uix"):
+            self.load(SAMPLE + '\n[repos.pxr-tf-uix]\nlib = "tfUI"\nupstream = "pxr/usd/tfUI"\n')
+
     def test_version_forms(self):
         self.assertEqual(manifest.version_forms("v26.08"), ("0.26.8", "26.8"))
         self.assertEqual(manifest.version_forms("v26.11"), ("0.26.11", "26.11"))
@@ -75,6 +95,7 @@ class ManifestTest(TempTest):
     def test_rejects_bad_manifests(self):
         cases = {
             "unknown dependency": SAMPLE.replace('deps = ["arch"]', 'deps = ["nope"]'),
+            "dependency spelled differently": SAMPLE.replace('deps = ["arch"]', 'deps = ["Arch"]'),
             "cycle": SAMPLE.replace('upstream = "pxr/base/arch"', 'upstream = "pxr/base/arch"\ndeps = ["js"]'),
             "bad tag": SAMPLE.replace('"v26.08"', '"26.08"'),
             "unknown key": SAMPLE.replace('python = "optional"', 'python = "optional"\ncolour = "red"'),

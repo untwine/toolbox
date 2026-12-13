@@ -40,6 +40,29 @@ class RewriteTest(TempTest):
             '    "pxr-boost-dev==26.8.*",\n'
         ))
 
+    def test_rename_and_rewrite_camel_case_libraries(self):
+        text = 'project(pxr-usd-geom)\nclass PxrUsdGeomConan\nname = "pxr-usd-geom-dev"\nUSDGEOM_API usdGeom\n'
+        self.assertEqual(add.rename(text, "usdGeom", "usdShade"),
+                         'project(pxr-usd-shade)\nclass PxrUsdShadeConan\nname = "pxr-usd-shade-dev"\n'
+                         'USDSHADE_API usdShade\n')
+        text = (
+            '        self.requires("pxr-usd/26.11")\n'
+            '        self.requires("pxr-usd-geom/26.11")\n'
+            'dependencies = [\n'
+            '    "pxr-usd-dev==26.11.*",\n'
+            '    "pxr-usd-geom-dev==26.11.*",\n'
+        )
+        python_of = {"usd": True, "usdGeom": True, "sdr": True}
+        self.assertEqual(add.rewrite_deps(text, ["usd", "usdGeom"], ["sdr", "usd", "usdGeom"], python_of), (
+            '        self.requires("pxr-sdr/26.11")\n'
+            '        self.requires("pxr-usd/26.11")\n'
+            '        self.requires("pxr-usd-geom/26.11")\n'
+            'dependencies = [\n'
+            '    "pxr-sdr-dev==26.11.*",\n'
+            '    "pxr-usd-dev==26.11.*",\n'
+            '    "pxr-usd-geom-dev==26.11.*",\n'
+        ))
+
     def test_rewrite_plug_info_blocks_keeps_dependencies_with_resources(self):
         text = (
             'set(_plugins\n'

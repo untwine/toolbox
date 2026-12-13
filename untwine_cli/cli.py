@@ -207,13 +207,13 @@ def _add_args(p: argparse.ArgumentParser) -> None:
 def _add_run(m: Manifest, args: argparse.Namespace) -> int:
     from . import add
     path, sibling = add.add(m, args.lib, upstream_path=args.upstream, python=args.python)
-    repo = manifest.load(m.path).repos[f"pxr-{args.lib}"]
+    repo = manifest.load(m.path).repos[manifest.package(args.lib)]
     print(f"created {path} (release configuration copied from {sibling.name})")
     print(f"  upstream {repo.upstream}, python {repo.python}, deps {', '.join(repo.deps) or 'none'}")
     for finding in verify.run_checks(path, manifest.load(m.path), repo):
         print(f"  {finding.check}: {finding.message}")
     print("review it (docs/split-library.md), resolve every TODO(untwine) marker, build it, "
-          f"then run: untwine publish-repo pxr-{args.lib}")
+          f"then run: untwine publish-repo {repo.name}")
     return 0
 
 

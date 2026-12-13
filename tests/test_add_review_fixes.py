@@ -58,9 +58,10 @@ class AddReviewTest(TempTest):
                                                         m.openusd, m.tbb, repos), {"boost"}, "optional")
         self.assertEqual(sibling.name, "pxr-foo")
 
-    def test_refuses_camel_case_names(self):
-        with self.assertRaisesRegex(add.AddError, "lowercase"):
-            add.add(self.world.m, "usdGeom")
+    def test_refuses_names_that_are_not_identifiers(self):
+        for lib in ("UsdGeom", "usd-geom", "9lib"):
+            with self.subTest(lib), self.assertRaisesRegex(add.AddError, "start with a lowercase letter"):
+                add.add(self.world.m, lib)
 
 
 def resolve_all_markers(path):

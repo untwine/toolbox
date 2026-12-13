@@ -118,6 +118,24 @@ QUX_CMAKE = textwrap.dedent("""\
         COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testQuxCpp"
     )
     """)
+FOO_VIEW_CMAKE = textwrap.dedent("""\
+    pxr_library(fooView
+        LIBRARIES
+            arch
+            foo
+            TBB::tbb
+
+        PUBLIC_CLASSES
+            view
+
+        PYMODULE_CPPFILES
+            module.cpp
+            wrapView.cpp
+
+        PYMODULE_FILES
+            __init__.py
+    )
+    """)
 QUX_PLUG_INFO = textwrap.dedent("""\
     {
         "Plugins": [
@@ -150,6 +168,7 @@ QUX_H = LICENSE + textwrap.dedent("""\
 
 def extra_libraries() -> dict[str, str]:
     qux = "pxr/base/qux/"
+    view = "pxr/usd/fooView/"
     return {
         qux + "CMakeLists.txt": QUX_CMAKE, qux + "qux.h": QUX_H,
         qux + "qux.cpp": LICENSE + '\n#include "pxr/pxr.h"\n#include "pxr/base/qux/qux.h"\n',
@@ -162,6 +181,11 @@ def extra_libraries() -> dict[str, str]:
         qux + "testenv/TestQuxPlugin_plugInfo.json": QUX_PLUG_INFO,
         qux + "testenv/TestQuxMulti_first.cpp": LICENSE + '\n#include "pxr/base/qux/qux.h"\n',
         qux + "testenv/TestQuxMulti_second.cpp": LICENSE + '\n#include "pxr/base/qux/qux.h"\n',
+        view + "CMakeLists.txt": FOO_VIEW_CMAKE,
+        view + "view.h": LICENSE + '#include "pxr/pxr.h"\n#include "pxr/base/foo/bar.h"\n',
+        view + "view.cpp": LICENSE + '\n#include "pxr/pxr.h"\n#include "pxr/usd/fooView/view.h"\n',
+        view + "module.cpp": MODULE_CPP, view + "wrapView.cpp": LICENSE + '\n#include "pxr/usd/fooView/view.h"\n',
+        view + "__init__.py": "from pxr import Tf\n",
         "pxr/base/zed/CMakeLists.txt": "pxr_library(zed\n    LIBRARIES\n        arch\n        nope\n)\n",
         "pxr/base/nope/CMakeLists.txt": "pxr_library(nope\n    LIBRARIES\n        arch\n)\n",
         "pxr/base/dup/CMakeLists.txt": "pxr_library(dup\n    LIBRARIES\n        arch\n)\n",
