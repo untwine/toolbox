@@ -41,6 +41,8 @@ class VerifyTest(TempTest):
             ("gitignore", ".gitignore", "/build/", "build/"),
             ("agents", "AGENTS.md", "untwine/toolbox/blob/main/AGENTS.md", "untwine/toolbox"),
             ("python-pin", "pyproject.toml", '"pxr-arch==26.8.*"', '"pxr-arch==26.8"'),
+            ("fp-contract", "CMakeLists.txt", "-ffp-contract=off", "-ffast-math"),
+            ("ci", ".github/workflows/linux.yml", "-march=x86-64", "-march=native"),
         ]
         for check, rel, old, new in cases:
             with self.subTest(check):

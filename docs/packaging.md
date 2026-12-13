@@ -20,6 +20,17 @@ CMake, installed config, Conan, Python metadata, and `pxr.h.in`.
 * Use `find_package(... EXACT REQUIRED)` for direct sibling libraries in both
   the build and installed package config.
 
+* Match upstream's floating-point code generation, so results agree with
+  Pixar's builds to the last bit:
+  * On Apple, build with `-ffp-contract=off`, as upstream's
+    `cmake/defaults/clangdefaults.cmake` does. Apple's clang otherwise fuses
+    multiply-adds, and pxr-gf's bounding boxes drift by an ulp
+    (testUsdGeomPointInstancer).
+  * The Conan workflows pin `-march=x86-64` on `linux-intel`: the runner's
+    GCC defaults to AVX2 and FMA, which upstream's default build never uses.
+    The PyPI wheels build in manylinux containers, which already default to
+    plain x86-64.
+
 * Install `RUNTIME`, `LIBRARY`, and `ARCHIVE` all to `${CMAKE_INSTALL_LIBDIR}`,
   on every platform including Windows. This matches upstream OpenUSD's own
   `pxr_library()` macro (`cmake/macros/Private.cmake`'s `libInstallPrefix`,

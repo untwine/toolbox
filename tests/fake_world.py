@@ -281,6 +281,10 @@ def config_files(tag: str) -> dict[str, str]:
                 LANGUAGES C CXX
             )
 
+            if (APPLE)
+                add_compile_options(-ffp-contract=off)
+            endif()
+
             find_package(pxr-arch {cmake_version} EXACT REQUIRED)
             add_subdirectory(src)
             """),
@@ -338,10 +342,14 @@ def config_files(tag: str) -> dict[str, str]:
             jobs:
               test:
                 runs-on: ubuntu-latest
+                strategy:
+                  matrix:
+                    os: [ linux-intel ]
                 env:
                   CONAN_REMOTE_URL: https://conan.cloudsmith.io/untwine/conan/
                 steps:
                   - uses: actions/checkout@v7
+                  - run: conan profile detect && echo '-march=x86-64' >> profile
             """),
         "README.md": f"Built from OpenUSD [{tag}](https://github.com/PixarAnimationStudios/OpenUSD/releases/tag/{tag}).\n",
     }

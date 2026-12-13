@@ -86,6 +86,9 @@ def _layout(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
 
 def _cmake(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     found = []
+    if "-ffp-contract=off" not in (tree.text("CMakeLists.txt") or ""):
+        found.append(Finding("fp-contract", "CMakeLists.txt does not build with -ffp-contract=off on Apple, "
+                                            "as upstream's clangdefaults.cmake does"))
     src = tree.text("src/CMakeLists.txt")
     if src is not None and "cxx_std_17" not in src:
         found.append(Finding("cxx-standard", "src/CMakeLists.txt does not set target_compile_features(... cxx_std_17)"))
@@ -166,6 +169,10 @@ def _ci(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
                 urls.add(url.group(1))
             for action in re.finditer(r"uses:\s*(actions/[\w-]+)@(\S+)", line):
                 actions.setdefault(action.group(1), set()).add(action.group(2))
+    for rel in (r for r in tree.files if r.startswith(".github/workflows/")):
+        text = tree.text(rel) or ""
+        if "linux-intel" in text and "conan profile detect" in text and "-march=x86-64" not in text:
+            found.append(Finding("ci", f"{rel}: linux-intel builds without -march=x86-64 (the runner's GCC defaults to FMA)"))
     if len(urls) > 1:
         found.append(Finding("ci", f"workflows disagree on CONAN_REMOTE_URL: {sorted(urls)}"))
     found += [Finding("ci", f"several versions of {name}: {sorted(v)}") for name, v in sorted(actions.items()) if len(v) > 1]
