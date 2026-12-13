@@ -159,9 +159,17 @@ def filter_subtree(mirror: Path, tag: str, subtree: str, scratch_root: Path) -> 
     scratch = Path(tempfile.mkdtemp(prefix="filter-", dir=scratch_root))
     gitutil.run(scratch_root, "clone", "--quiet", "--no-checkout", str(mirror), str(scratch))
     gitutil.run(scratch, "branch", "--quiet", "filtered", f"{tag}^{{commit}}")
+    # Without --no-ff, filter-repo can drop files a pruned merge brought in (usdGeom at v26.11.1).
     gitutil.run(scratch, "filter-repo", "--refs", "filtered", "--path", subtree,
-                "--path-rename", f"{subtree}/:", "--force")
+                "--path-rename", f"{subtree}/:", "--no-ff", "--force")
+    check_filtered(mirror, tag, subtree, scratch)
     return scratch
+
+
+def check_filtered(mirror: Path, tag: str, subtree: str, scratch: Path) -> None:
+    if gitutil.git(scratch, "rev-parse", "filtered^{tree}") != gitutil.git(mirror, "rev-parse", f"{tag}:{subtree}"):
+        raise UpstreamError(f"the filtered history differs from {subtree} at {tag}; "
+                            f"inspect {scratch} before retrying")
 
 
 def import_filtered(repo: Path, scratch: Path, ref: str) -> str:

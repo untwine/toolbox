@@ -138,3 +138,35 @@ class FilterTest(TempTest):
         self.assertEqual(gitutil.paths(target, sha), {"a.h"})
         with self.assertRaises(upstream.UpstreamError):
             upstream.filter_subtree(mirror, "v99.99", "pxr/base/foo", self.tmp / "scratch")
+
+    def _mirror_with_merge(self):
+        """A branch adding sub/f merged into a line that only changed files outside the subtree."""
+        source = init(self.tmp / "OpenUSD")
+        commit(source, {"pxr/base/foo/a.h": "a\n", "other.txt": "0\n"}, "base")
+        sh_git(source, "checkout", "-q", "-b", "feature")
+        commit(source, {"pxr/base/foo/f.h": "f\n"}, "add f")
+        sh_git(source, "checkout", "-q", "-")
+        commit(source, {"other.txt": "1\n"}, "outside the subtree")
+        sh_git(source, "merge", "-q", "--no-ff", "-m", "Merge feature", "feature")
+        sh_git(source, "tag", "v26.08")
+        mirror = self.tmp / "mirror.git"
+        sh_git(self.tmp, "clone", "-q", "--mirror", str(source), str(mirror))
+        return mirror
+
+    def test_filter_keeps_merges_that_fast_forward_would_prune(self):
+        mirror = self._mirror_with_merge()
+        target = init(self.tmp / "pxr-foo")
+        scratch = upstream.filter_subtree(mirror, "v26.08", "pxr/base/foo", self.tmp / "scratch")
+        sha = upstream.import_filtered(target, scratch, "refs/untwine/v26.08/upstream")
+        self.assertEqual(gitutil.paths(target, sha), {"a.h", "f.h"})
+        self.assertEqual(gitutil.git(target, "log", "-1", "--format=%s", sha), "Merge feature")
+        self.assertEqual(len(gitutil.git(target, "log", "-1", "--format=%p", sha).split()), 2)
+
+    def test_filtered_tree_must_match_upstream(self):
+        mirror = self._mirror_with_merge()
+        scratch = upstream.filter_subtree(mirror, "v26.08", "pxr/base/foo", self.tmp / "scratch")
+        sh_git(scratch, "checkout", "-q", "filtered")
+        sh_git(scratch, "rm", "-q", "f.h")
+        sh_git(scratch, "commit", "-q", "-m", "lose f")
+        with self.assertRaisesRegex(upstream.UpstreamError, "differs from pxr/base/foo at v26.08"):
+            upstream.check_filtered(mirror, "v26.08", "pxr/base/foo", scratch)

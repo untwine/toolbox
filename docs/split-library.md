@@ -4,7 +4,9 @@
    OpenUSD at the manifest's release, derives its direct dependencies from
    upstream's `pxr_library()` (and stops with the order to add any library
    that has no repository yet), and creates `../pxr-<lib>` with:
-   * `open-usd`: the filtered upstream history;
+   * `open-usd`: the filtered upstream history, filtered with
+     `git filter-repo --no-ff` (without it, a pruned merge can drop files)
+     and checked to have upstream's tree at the release;
    * `Restructure the '<lib>' library as a standalone package.`: generated
      (layout, include and namespace substitutions, `pxr.h.in`, `NOTICE.txt`,
      `LICENSE.txt`, commit message);
