@@ -99,3 +99,20 @@ extra_deps = { gf = "includes <pxr/gf/...> headers directly" }
 upstream = "pxr/usd/sdr"
 python = "optional"
 deps = ["arch", "plug", "trace", "tf", "vt", "work", "ar", "sdf", "boost"]
+
+[repos.pxr-usd-geom]
+upstream = "pxr/usd/usdGeom"
+python = "optional"
+deps = ["js", "tf", "plug", "vt", "sdf", "trace", "usd", "work", "boost"]
+
+[repos.pxr-usd-ui]
+lib = "usdUI"
+upstream = "pxr/usd/usdUI"
+python = "optional"
+deps = ["tf", "vt", "sdf", "usd", "boost"]
+
+[repos.pxr-usd-semantics]
+upstream = "pxr/usd/usdSemantics"
+python = "optional"
+deps = ["tf", "vt", "sdf", "usd", "boost"]
+extra_deps = { sdf = "includes <pxr/sdf/...> headers directly" }
