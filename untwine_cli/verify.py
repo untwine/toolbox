@@ -122,6 +122,16 @@ def _conan(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
         found.append(Finding("deps", f"conanfile.py requires {sorted(requires)} but untwine.toml declares {sorted(deps)}"))
     if test_requires != test_deps:
         found.append(Finding("deps", f"conanfile.py test-requires {sorted(test_requires)} but untwine.toml declares {sorted(test_deps)}"))
+    found += [Finding("transitive-headers", f"conanfile.py:{no}: {line.strip()} (consumers need its headers and CMake config)")
+              for no, line in tree.lines("conanfile.py")
+              if re.search(r'self\.requires\("(?:pxr-(?!boost/)|onetbb/)', line) and "transitive_headers=True" not in line]
+    found += [Finding("transitive-libs", f"conanfile.py:{no}: {line.strip()} (templates in public headers need libtbb)")
+              for no, line in tree.lines("conanfile.py")
+              if 'self.requires("onetbb/' in line and "transitive_libs=True" not in line]
+    resources = f'"lib", "usd", "{repo.lib}", "resources"'
+    if tree.text(f"src/pxr/{repo.lib}/plugInfo.json") is not None and resources not in text:
+        found.append(Finding("plugin-path", f"conanfile.py does not add lib/usd/{repo.lib}/resources to PXR_PLUGINPATH_NAME "
+                                            "in runenv_info"))
     if '"python_version"' in text:
         for dep in sorted(requires):
             other = m.repos.get(dep)
@@ -173,6 +183,13 @@ def _ci(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
         text = tree.text(rel) or ""
         if "linux-intel" in text and "conan profile detect" in text and "-march=x86-64" not in text:
             found.append(Finding("ci", f"{rel}: linux-intel builds without -march=x86-64 (the runner's GCC defaults to FMA)"))
+    release = tree.text(".github/workflows/conan.yml")
+    if release is not None:
+        modes = ("--build='missing:!pxr-*'", f"--build='{repo.name}/*'")
+        if re.search(r"--build=missing(?!:)", release) or not all(mode in release for mode in modes):
+            found.append(Finding("release", f"conan.yml must always build {repo.name} and never a missing pxr-* dependency: {' '.join(modes)}"))
+        if "already in server" not in release:
+            found.append(Finding("release", "conan.yml upload does not warn about packages already on the remote"))
     if len(urls) > 1:
         found.append(Finding("ci", f"workflows disagree on CONAN_REMOTE_URL: {sorted(urls)}"))
     found += [Finding("ci", f"several versions of {name}: {sorted(v)}") for name, v in sorted(actions.items()) if len(v) > 1]

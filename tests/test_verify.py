@@ -35,7 +35,8 @@ class VerifyTest(TempTest):
             ("install-dir", "src/CMakeLists.txt", "RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}", "RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}"),
             ("exact-version", "CMakeLists.txt", " EXACT REQUIRED", " REQUIRED"),
             ("conan", "conanfile.py", '"cmake_find_mode", "none"', '"cmake_find_mode", "both"'),
-            ("deps", "conanfile.py", 'self.requires("pxr-arch/26.8")', 'self.requires("pxr-gf/26.8")'),
+            ("deps", "conanfile.py", 'self.requires("pxr-arch/26.8"', 'self.requires("pxr-gf/26.8"'),
+            ("transitive-headers", "conanfile.py", '"pxr-arch/26.8", transitive_headers=True', '"pxr-arch/26.8"'),
             ("python-forward", "conanfile.py", 'self.options["pxr-boost"].python_version', "pass  #"),
             ("bridge", "src/pxr/foo/pxr.h.in", "<pxr/arch/pxr.h>", "<string>"),
             ("gitignore", ".gitignore", "/build/", "build/"),
@@ -50,6 +51,37 @@ class VerifyTest(TempTest):
                 self.mutate(rel, old, new)
                 self.assertIn(check, self.checks())
                 (self.world.clone / rel).write_text(original)
+
+    def test_release_always_builds_its_own_package(self):
+        good = ("run: conan create . --build='missing:!pxr-*' --build='pxr-foo/*'\n"
+                "if grep -c \"Package '.*' already in server\" upload.log\n")
+        rel = ".github/workflows/conan.yml"
+        commit(self.world.clone, {rel: good}, "release")
+        self.assertNotIn("release", self.checks())
+        for bad in (good.replace("--build='missing:!pxr-*'", "--build=missing"),
+                    good.replace(" --build='pxr-foo/*'", ""),
+                    good.replace("already in server", "")):
+            with self.subTest(bad):
+                commit(self.world.clone, {rel: bad}, "bad release")
+                self.assertIn("release", self.checks())
+
+    def test_plugin_resources_reach_conan_consumers(self):
+        commit(self.world.clone, {"src/pxr/foo/plugInfo.json": "{}\n"}, "plugin")
+        self.assertIn("plugin-path", self.checks())
+        line = ('        self.runenv_info.append_path("PXR_PLUGINPATH_NAME", '
+                'os.path.join(self.package_folder, "lib", "usd", "foo", "resources"))\n')
+        conan = self.world.clone / "conanfile.py"
+        commit(self.world.clone, {"conanfile.py": conan.read_text() + line}, "plugin path")
+        self.assertNotIn("plugin-path", self.checks())
+
+    def test_onetbb_is_linked_by_consumers(self):
+        line = '        self.requires("onetbb/2023.1.0", transitive_headers=True)\n'
+        conan = self.world.clone / "conanfile.py"
+        conan.write_text(conan.read_text() + line)
+        self.assertIn("transitive-libs", self.checks())
+        self.assertNotIn("transitive-headers", self.checks())
+        conan.write_text(conan.read_text().replace("headers=True)\n" , "headers=True, transitive_libs=True)\n"))
+        self.assertNotIn("transitive-libs", self.checks())
 
     def test_category_named_library_paths_are_not_old(self):
         self.mutate("src/pxr/foo/bar.h", "#include <pxr/arch/api.h>", "#include <pxr/usd/stage.h>")

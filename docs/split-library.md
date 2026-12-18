@@ -28,8 +28,10 @@
    the ones listed in the marker (from upstream's `pxr_library()`), and
    reconstruct `moduleDeps.cpp` per [`python-bindings.md`](python-bindings.md).
    Review the rest against [`packaging.md`](packaging.md) and
-   [`namespaces.md`](namespaces.md); record any extra direct dependency in
-   `untwine.toml` `extra_deps` with the reason.
+   [`namespaces.md`](namespaces.md). Dependencies match upstream's
+   `LIBRARIES`: a header reached through another dependency is not a reason
+   to add one. If the build cannot do without an extra dependency, record it
+   in `untwine.toml` `extra_deps` with the reason.
 3. Build and test it through Conan and, with Python bindings, the wheels
    ([`validation.md`](validation.md)). Put each genuine fix in its own commit.
 4. `./untwine verify pxr-<lib> --diff` must be clean.

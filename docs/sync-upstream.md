@@ -48,6 +48,8 @@
      passed.
    * Publish the repository yourself (`conan.yml`, then `pypi.yml` once you
      are sure: PyPI never lets a version be replaced) before pushing its
-     dependents.
+     dependents. Wait for `conan.yml`'s upload job to finish, not just its
+     builds: a dependent dispatched earlier builds against the previous
+     recipe, and its binaries get package IDs that consumers never ask for.
 6. When the last repository is promoted, commit `releases/v26.11.md` and the
    updated `untwine.toml`.

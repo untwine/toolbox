@@ -313,7 +313,7 @@ def config_files(tag: str) -> dict[str, str]:
                         self.options["pxr-boost"].python_version = self.options.python_version
 
                 def requirements(self):
-                    self.requires("pxr-arch/{short}")
+                    self.requires("pxr-arch/{short}", transitive_headers=True)
                     if self.options.python_version:
                         self.requires("pxr-boost/{short}")
 

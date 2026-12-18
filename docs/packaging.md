@@ -184,7 +184,31 @@ get wrong by assumption.
 `.gitignore` needs a `CMakeUserPresets.json` entry — `conan install`/`conan
 build` generate it in the source directory, and it must not be committed.
 
-`requires()` lists direct dependencies only.
+`requires()` lists direct dependencies only, each pxr-* and `onetbb` one with
+`transitive_headers=True`: public headers include their dependencies' headers,
+as upstream links every library `PUBLIC`. Without it, Conan hides a
+dependency's dependencies from consumers, so a project requiring only `pxr-usd`
+cannot find `pxr-pegtl`, which `pxr-sdf`'s CMake config needs, nor compile
+against TBB headers.
+
+`pxr-boost` is the exception: only Python modules use it, and they require it
+themselves. Passing it on would put it in the package ID of libraries without
+a Python option, such as js, so Python consumers would find no matching binary.
+
+`onetbb` also takes `transitive_libs=True`: templates in public headers (such
+as tf's `TfStacked`) call into `libtbb`, so consumers must link it. With both,
+a library requires `onetbb` only when upstream lists `TBB::tbb`.
+
+A recipe whose library ships a `plugInfo.json` adds its resources to the
+consumer's plugin path in `package_info()`:
+
+```python
+self.runenv_info.append_path("PXR_PLUGINPATH_NAME", os.path.join(self.package_folder, "lib", "usd", "<lib>", "resources"))
+```
+
+Plug searches `usd/*/resources/` next to `libPxrPlug`, which covers every
+library installed into one prefix (and the wheels' shared `pluginfo/`), but
+each Conan package lives in its own folder.
 
 When a recipe exposes a `python_version` option, `configure()` must forward it
 to every direct dependency that itself exposes a `python_version` option — not
@@ -300,6 +324,12 @@ The current convention, as of the latest coordinated release:
   `schedule:` trigger; push and manual dispatch are the only triggers. A
   workflow file existing does not by itself publish anything — `pypi.yml`
   and `conan.yml` only act when manually dispatched.
+* `conan.yml` creates with `--build='missing:!pxr-*' --build='<package>/*'`.
+  Plain `--build=missing` downloads the published binary when the recipe is
+  unchanged, so re-releasing uploads nothing. It also builds a missing pxr-*
+  dependency in a build folder, whose path then gets baked into the release's
+  Linux binaries, where consumers never have it. The upload step prints a
+  warning when Conan skips packages already on the remote.
 * Matrix keys for the per-platform test workflows: `linux-intel` /
   `linux-arm` on runners `ubuntu-latest` / `ubuntu-24.04-arm`; `macos-intel`
   / `macos-arm` on `macos-15-intel` / `macos-latest`. Windows is a single
