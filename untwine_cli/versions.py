@@ -37,6 +37,12 @@ def bump(root: Path, old_tag: str, new_tag: str) -> list[str]:
     return changed
 
 
+def unpatch(text: str, tag: str) -> str:
+    """Drop our own patch segment (26.8.1 -> 26.8): a new package starts at the release."""
+    _, short = version_forms(tag)
+    return re.sub(rf"(?<![\w.]){re.escape(short)}\.\d+(?![\d.])", short, text)
+
+
 def leftovers(root: Path, old_tag: str) -> list[str]:
     patterns = _patterns(old_tag)
     return [f"{path.relative_to(root).as_posix()}:{no}: {line.strip()}"

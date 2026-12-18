@@ -8,7 +8,7 @@ import textwrap
 from collections.abc import Callable
 from pathlib import Path
 
-from . import UntwineError, github, gitutil, manifest, transform, upstream, verify
+from . import UntwineError, github, gitutil, manifest, transform, upstream, verify, versions
 from .manifest import Manifest, Repo
 
 TODO = "TODO(untwine): review"
@@ -72,13 +72,18 @@ def derive(m: Manifest, mirror: Path, tag: str, lib: str, library: upstream.PxrL
     return upstream.derive_deps(library, known)
 
 
-def nearest_sibling(m: Manifest, deps: set[str], python: str) -> Repo:
+def is_schema(m: Manifest, repo: Repo) -> bool:
+    return gitutil.blob(m.repo_path(repo.name), "main", f"src/pxr/{repo.lib}/generatedSchema.usda") is not None
+
+
+def nearest_sibling(m: Manifest, deps: set[str], python: str, *, schema: bool = False) -> Repo:
     candidates = [r for r in m.libraries() if r.kind == "library" and r.deps and m.repo_path(r.name).is_dir()
                   and r.has_python == (python != "none")]
     if not candidates:
         raise AddError(f"no existing library repository with dependencies and the same Python shape ({python}) "
                        "to copy the release configuration from; create this repository by hand")
-    return min(candidates, key=lambda r: (r.python != python, len(set(r.deps) ^ deps), len(r.test_deps), r.name))
+    return min(candidates, key=lambda r: (r.python != python, is_schema(m, r) != schema, len(set(r.deps) ^ deps),
+                                          len(r.test_deps), r.name))
 
 
 def rename(text: str, old: str, new: str) -> str:
@@ -375,6 +380,8 @@ def _configure(m: Manifest, target: Path, lib: str, sibling: Repo, deps: list[st
             destination.write_bytes(data)
             continue
         renamed = rename(text, sibling.lib, lib)
+        if path in versions.FILES or path.startswith("cmake/"):
+            renamed = versions.unpatch(renamed, m.openusd)
         odd = _odd_identifiers(text, renamed, lib)
         text = rewrite_deps(renamed, old_deps, deps, python_of, plug_info)
         text = re.sub(r"(?m)^([ \t]*)(description\s*=)",
@@ -424,7 +431,7 @@ def add(m: Manifest, lib: str, *, upstream_path: str | None = None, python: str 
         raise AddError(f"upstream declares no Python module for '{lib}'")
     shape = python or ("optional" if library.has_python else "none")
     deps = list(derive(m, mirror, tag, lib, library).pxr) + (["boost"] if shape != "none" else [])
-    sibling = nearest_sibling(m, set(deps), shape)
+    sibling = nearest_sibling(m, set(deps), shape, schema="INCLUDE_SCHEMA_FILES" in library.sections)
     manifest_text = m.path.read_text()
     try:
         target.mkdir(parents=True)

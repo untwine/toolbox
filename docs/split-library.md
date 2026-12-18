@@ -11,7 +11,9 @@
      (layout, include and namespace substitutions, `pxr.h.in`, `NOTICE.txt`,
      `LICENSE.txt`, commit message);
    * `Add minimal release configuration.`: the nearest sibling's current
-     files with names and dependency lists rewritten, each upstream test
+     files (a schema library's sibling is another schema library) with
+     names and dependency lists rewritten, versions reset to the release
+     (without a republish's trailing segment), each upstream test
      plugin moved into `test/plugins/<Name>/` with its own target, and the
      tests upstream builds but never runs listed for removal
      ([`packaging.md`](packaging.md)).

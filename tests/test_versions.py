@@ -29,3 +29,8 @@ class VersionsTest(TempTest):
         self.assertEqual((self.tmp / "pyproject.toml").read_text(),
                          'version = "26.11"\ndependencies = ["pxr-arch==26.11.*"]\n')
         self.assertEqual(versions.leftovers(self.tmp, "v26.08"), [])
+
+    def test_unpatch_drops_our_patch_segment_only(self):
+        text = 'version = "26.8.1"\npins = ["pxr-arch==26.8.*", "pxr-tbb==2023.1.0.*"]\nfrom v26.08.1, cmake 0.26.8\n'
+        self.assertEqual(versions.unpatch(text, "v26.08"),
+                         'version = "26.8"\npins = ["pxr-arch==26.8.*", "pxr-tbb==2023.1.0.*"]\nfrom v26.08.1, cmake 0.26.8\n')

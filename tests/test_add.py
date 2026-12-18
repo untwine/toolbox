@@ -4,7 +4,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 from tests.fake_world import FakeWorld
-from tests.helpers import TempTest, needs_filter_repo
+from tests.helpers import TempTest, commit, init, needs_filter_repo
 from untwine_cli import add, cli, gitutil, manifest, upstream, verify
 
 
@@ -86,6 +86,26 @@ class AddTest(TempTest):
         self.assertIn('[repos.pxr-foo-ui]\nlib = "fooUI"\n', text)
         self.assertIn('[repos.pxr-foo-geom]\nupstream', text)
         self.assertEqual(manifest.load(self.world.manifest_path).repos["pxr-foo-ui"].lib, "fooUI")
+
+    def test_add_starts_at_the_release_version_after_a_republish(self):
+        pyproject = self.world.clone / "pyproject.toml"
+        commit(self.world.clone, {"pyproject.toml": pyproject.read_text().replace('version = "26.8"', 'version = "26.8.1"')},
+               "Republish.")
+        path, _ = add.add(self.world.m, "qux")
+        text = (path / "pyproject.toml").read_text()
+        self.assertIn('version = "26.8"\n', text)
+        self.assertNotIn("26.8.1", text)
+
+    def test_schema_libraries_copy_a_schema_sibling(self):
+        commit(init(self.world.workspace / "pxr-baz"), {"README.md": "baz\n"}, "Init.")
+        self.world.manifest_path.write_text(self.world.manifest_path.read_text()
+                                            + '\n[repos.pxr-baz]\nupstream = "pxr/base/baz"\npython = "optional"\n'
+                                              'deps = ["arch", "foo", "boost"]\n')
+        commit(self.world.clone, {"src/pxr/foo/generatedSchema.usda": "#usda 1.0\n"}, "Schema.")
+        m = manifest.load(self.world.manifest_path)
+        deps = {"arch", "foo", "boost"}
+        self.assertEqual(add.nearest_sibling(m, deps, "optional").name, "pxr-baz")
+        self.assertEqual(add.nearest_sibling(m, deps, "optional", schema=True).name, "pxr-foo")
 
     def test_missing_dependency_lists_order(self):
         with self.assertRaisesRegex(add.AddError, "in this order: nope"):
