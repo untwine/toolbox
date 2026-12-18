@@ -74,6 +74,13 @@ class VerifyTest(TempTest):
         commit(self.world.clone, {"conanfile.py": conan.read_text() + line}, "plugin path")
         self.assertNotIn("plugin-path", self.checks())
 
+    def test_plugin_root_is_not_a_placeholder(self):
+        commit(self.world.clone, {"src/pxr/foo/plugInfo.json": '{"Root": "@PLUG_INFO_ROOT@"}\n'}, "plugin")
+        self.assertIn("plugin-path", self.checks())
+        commit(self.world.clone, {"src/pxr/foo/plugInfo.json": '{"Root": ".."}\n'}, "plugin root")
+        found = [f.message for f in verify.run_checks(self.world.clone, self.world.m, self.repo) if f.check == "plugin-path"]
+        self.assertFalse([f for f in found if "plugInfo.json:" in f])
+
     def test_onetbb_is_linked_by_consumers(self):
         line = '        self.requires("onetbb/2023.1.0", transitive_headers=True)\n'
         conan = self.world.clone / "conanfile.py"
@@ -86,6 +93,11 @@ class VerifyTest(TempTest):
     def test_category_named_library_paths_are_not_old(self):
         self.mutate("src/pxr/foo/bar.h", "#include <pxr/arch/api.h>", "#include <pxr/usd/stage.h>")
         self.assertNotIn("old-include-path", self.checks())
+
+    def test_resource_plugin_placeholders_are_never_read(self):
+        info = '{"LibraryPath": "@PLUG_INFO_LIBRARY_PATH@", "Type": "resource"}\n'
+        commit(self.world.clone, {"test/testFoo/resources/plugInfo.json": info}, "resource plugin")
+        self.assertNotIn("test-plugin", self.checks())
 
     def test_test_plugins(self):
         write(self.world.clone, {"test/TestFooPlugin_plugInfo.json": '{"LibraryPath": "@TEST_PLUG_INFO_LIBRARY_PATH@"}\n'})

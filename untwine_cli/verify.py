@@ -22,6 +22,8 @@ REQUIRES = re.compile(r'self\.requires\("(pxr-[a-z0-9-]+)/')
 TEST_REQUIRES = re.compile(r'self\.test_requires\("(pxr-[a-z0-9-]+)/')
 EXACT_PIN = re.compile(r'"pxr-[a-z0-9-]+==[0-9.]+"')
 PLUG_INFO_PLACEHOLDER = re.compile(r"@(?:TEST_)?PLUG_INFO_[A-Z_]+@")
+# A resource plugin loads no library, so its placeholders are never read.
+RESOURCE_PLUGIN = re.compile(r'"Type":\s*"resource"')
 INSTALLED_PLUGINS = re.compile(r"['\"/][A-Z][a-z]+Plugins\b")
 AGENTS_MD = """\
 # AGENTS.md
@@ -132,6 +134,9 @@ def _conan(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     if tree.text(f"src/pxr/{repo.lib}/plugInfo.json") is not None and resources not in text:
         found.append(Finding("plugin-path", f"conanfile.py does not add lib/usd/{repo.lib}/resources to PXR_PLUGINPATH_NAME "
                                             "in runenv_info"))
+    found += [Finding("plugin-path", f"src/pxr/{repo.lib}/plugInfo.json:{no}: {line.strip()} (use \"..\" and \"resources\")")
+              for no, line in tree.lines(f"src/pxr/{repo.lib}/plugInfo.json")
+              if re.search(r"@PLUG_INFO_(?:ROOT|RESOURCE_PATH)@", line)]
     if '"python_version"' in text:
         for dep in sorted(requires):
             other = m.repos.get(dep)
@@ -203,7 +208,8 @@ def _pins(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
 
 def _test_plugins(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     found = [Finding("test-plugin", f"{h} (build it from test/plugins/<Name>/, see docs/packaging.md)")
-             for h in tree.grep(PLUG_INFO_PLACEHOLDER, ("test/",))]
+             for h in tree.grep(PLUG_INFO_PLACEHOLDER, ("test/",))
+             if not RESOURCE_PLUGIN.search(tree.text(h.split(":", 1)[0]) or "")]
     listed = tree.text("test/plugins/CMakeLists.txt") or ""
     for rel in tree.files:
         parts = rel.split("/")
