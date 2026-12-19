@@ -114,3 +114,8 @@ deps = ["tf", "vt", "usd", "boost"]
 upstream = "pxr/usd/usdShade"
 python = "optional"
 deps = ["tf", "vt", "js", "sdf", "sdr", "usd", "usdGeom", "boost"]
+
+[repos.pxr-usd-skel]
+upstream = "pxr/usd/usdSkel"
+python = "optional"
+deps = ["arch", "gf", "tf", "trace", "vt", "work", "sdf", "usd", "usdGeom", "boost"]
