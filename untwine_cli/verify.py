@@ -24,6 +24,8 @@ EXACT_PIN = re.compile(r'"pxr-[a-z0-9-]+==[0-9.]+"')
 PLUG_INFO_PLACEHOLDER = re.compile(r"@(?:TEST_)?PLUG_INFO_[A-Z_]+@")
 # A resource plugin loads no library, so its placeholders are never read.
 FP_CONTRACT = re.compile(r"if \(NOT MSVC\)\n(?:\s*#[^\n]*\n)*\s*add_compile_options\(-ffp-contract=off\)")
+# The second marker catches the rest of add's multi-line block once its first line is gone.
+MARKERS = ("TODO(untwine)", "declared upstream as:")
 RESOURCE_PLUGIN = re.compile(r'"Type":\s*"resource"')
 INSTALLED_PLUGINS = re.compile(r"['\"/][A-Z][a-z]+Plugins\b")
 AGENTS_MD = """\
@@ -248,7 +250,7 @@ def _unused_tests(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
 
 def _markers(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     return [Finding("todo", f"{rel}:{no}: {line.strip()}") for rel in tree.files
-            for no, line in tree.lines(rel) if "TODO(untwine)" in line]
+            for no, line in tree.lines(rel) if any(marker in line for marker in MARKERS)]
 
 
 def check_history(path: Path, repo: Repo, base: str, head: str) -> list[Finding]:

@@ -152,6 +152,11 @@ class VerifyTest(TempTest):
         commit(self.world.clone, {}, "stray files")
         self.assertTrue({"root-source", "ci", "todo"} <= self.checks())
 
+    def test_leftover_todo_block(self):
+        commit(self.world.clone, {"src/CMakeLists.txt": "# Python, and test lists with this library's own, "
+                                  "declared upstream as:\n#   PUBLIC_HEADERS: api.h\n"}, "half-cleaned block")
+        self.assertIn("todo", self.checks())
+
     def test_history_rejects_ai_trailers(self):
         commit(self.world.clone, {"x.txt": "x\n"}, "Tweak.\n\nCo-Authored-By: Someone <a@b.c>")
         self.assertIn("ai-attribution", {f.check for f in verify.check_history(self.world.clone, self.repo, "open-usd", "HEAD")})
