@@ -23,6 +23,7 @@ TEST_REQUIRES = re.compile(r'self\.test_requires\("(pxr-[a-z0-9-]+)/')
 EXACT_PIN = re.compile(r'"pxr-[a-z0-9-]+==[0-9.]+"')
 PLUG_INFO_PLACEHOLDER = re.compile(r"@(?:TEST_)?PLUG_INFO_[A-Z_]+@")
 # A resource plugin loads no library, so its placeholders are never read.
+FP_CONTRACT = re.compile(r"if \(NOT MSVC\)\n(?:\s*#[^\n]*\n)*\s*add_compile_options\(-ffp-contract=off\)")
 RESOURCE_PLUGIN = re.compile(r'"Type":\s*"resource"')
 INSTALLED_PLUGINS = re.compile(r"['\"/][A-Z][a-z]+Plugins\b")
 AGENTS_MD = """\
@@ -88,9 +89,9 @@ def _layout(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
 
 def _cmake(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     found = []
-    if "-ffp-contract=off" not in (tree.text("CMakeLists.txt") or ""):
-        found.append(Finding("fp-contract", "CMakeLists.txt does not build with -ffp-contract=off on Apple, "
-                                            "as upstream's clangdefaults.cmake does"))
+    if not FP_CONTRACT.search(tree.text("CMakeLists.txt") or ""):
+        found.append(Finding("fp-contract", "CMakeLists.txt does not build with -ffp-contract=off under "
+                                            "'if (NOT MSVC)': Apple's clang and aarch64 GCC fuse multiply-adds"))
     src = tree.text("src/CMakeLists.txt")
     if src is not None and "cxx_std_17" not in src:
         found.append(Finding("cxx-standard", "src/CMakeLists.txt does not set target_compile_features(... cxx_std_17)"))

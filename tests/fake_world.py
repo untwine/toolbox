@@ -281,7 +281,7 @@ def config_files(tag: str) -> dict[str, str]:
                 LANGUAGES C CXX
             )
 
-            if (APPLE)
+            if (NOT MSVC)
                 add_compile_options(-ffp-contract=off)
             endif()
 

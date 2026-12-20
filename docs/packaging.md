@@ -22,10 +22,12 @@ CMake, installed config, Conan, Python metadata, and `pxr.h.in`.
 
 * Match upstream's floating-point code generation, so results agree with
   Pixar's builds to the last bit:
-  * On Apple, build with `-ffp-contract=off`, as upstream's
-    `cmake/defaults/clangdefaults.cmake` does. Apple's clang otherwise fuses
-    multiply-adds, and pxr-gf's bounding boxes drift by an ulp
-    (testUsdGeomPointInstancer).
+  * Build with `-ffp-contract=off` with every compiler but MSVC. Upstream's
+    `cmake/defaults/clangdefaults.cmake` only does so for clang: Apple's
+    clang otherwise fuses multiply-adds, and pxr-gf's bounding boxes drift
+    by an ulp (testUsdGeomPointInstancer). GCC fuses them too on aarch64,
+    where usdSkel's baked skinning drifts from upstream's baselines
+    (testUsdSkelBakeSkinning), likely in Pixar's own Linux arm builds too.
   * The Conan workflows pin `-march=x86-64` on `linux-intel`: the runner's
     GCC defaults to AVX2 and FMA, which upstream's default build never uses.
     The PyPI wheels build in manylinux containers, which already default to
