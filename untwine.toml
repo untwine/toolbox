@@ -119,3 +119,28 @@ deps = ["tf", "vt", "js", "sdf", "sdr", "usd", "usdGeom", "boost"]
 upstream = "pxr/usd/usdSkel"
 python = "optional"
 deps = ["arch", "gf", "tf", "trace", "vt", "work", "sdf", "usd", "usdGeom", "boost"]
+
+[repos.pxr-usd-vol]
+upstream = "pxr/usd/usdVol"
+python = "optional"
+deps = ["tf", "usd", "usdGeom", "boost"]
+
+[repos.pxr-usd-media]
+upstream = "pxr/usd/usdMedia"
+python = "optional"
+deps = ["tf", "vt", "sdf", "usd", "usdGeom", "boost"]
+
+[repos.pxr-usd-proc]
+upstream = "pxr/usd/usdProc"
+python = "optional"
+deps = ["tf", "usd", "usdGeom", "boost"]
+
+[repos.pxr-usd-lod]
+upstream = "pxr/usd/usdLod"
+python = "optional"
+deps = ["tf", "gf", "vt", "sdf", "usd", "usdGeom", "boost"]
+
+[repos.pxr-usd-profiles]
+upstream = "pxr/usd/usdProfiles"
+python = "optional"
+deps = ["arch", "tf", "plug", "vt", "js", "sdf", "usd", "boost"]
