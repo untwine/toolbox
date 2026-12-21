@@ -9,10 +9,12 @@ from pathlib import Path
 from . import UntwineError, gitutil
 
 _INC = r"^([ \t]*(?:///[ \t]*)?#[ \t]*include[ \t]+)"
+_CATEGORY = r"(?:base|exec|imaging|usd|usdImaging|usdValidation)"
 _INCLUDE_RULES = (
     (re.compile(_INC + r'"pxr/pxr\.h"', re.M), r"\1<pxr/{lib}/pxr.h>"),
     (re.compile(_INC + r'"pxr/external/boost/([^"\n]+)"', re.M), r"\1<pxr/boost/\2>"),
-    (re.compile(_INC + r'"pxr/(?:base|usd|imaging)/([^"\n]+)"', re.M), r"\1<pxr/\2>"),
+    (re.compile(_INC + rf'"pxr/{_CATEGORY}/plugin/([^"\n]+)"', re.M), r"\1<pxr/\2>"),
+    (re.compile(_INC + rf'"pxr/{_CATEGORY}/([^"\n]+)"', re.M), r"\1<pxr/\2>"),
     (re.compile(_INC + r'"(pxr/[^"\n]+)"', re.M), r"\1<\2>"),
 )
 _NAMESPACE = re.compile(r"\bPXR_NAMESPACE_(OPEN_SCOPE|CLOSE_SCOPE|USING_DIRECTIVE)\b")

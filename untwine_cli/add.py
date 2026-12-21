@@ -29,8 +29,8 @@ class AddError(UntwineError):
 
 def locate(mirror: Path, tag: str, lib: str) -> str:
     categories = gitutil.git(mirror, "ls-tree", "-d", "--name-only", f"{tag}:pxr").split()
-    hits = [f"pxr/{c}/{lib}" for c in categories
-            if gitutil.blob(mirror, tag, f"pxr/{c}/{lib}/CMakeLists.txt") is not None]
+    hits = [f"pxr/{c}/{where}" for c in categories for where in (lib, f"plugin/{lib}")
+            if gitutil.blob(mirror, tag, f"pxr/{c}/{where}/CMakeLists.txt") is not None]
     if len(hits) != 1:
         raise AddError(f"cannot locate '{lib}' in OpenUSD {tag}: found {hits or 'nothing'}; pass --upstream")
     return hits[0]
@@ -360,6 +360,9 @@ def _todo_block(sibling: Repo, library: upstream.PxrLibrary, deps: list[str]) ->
             lines.append(f"#   {key}: {' '.join(values)}")
     if library.unused_tests:
         lines.append(f"#   built but never run upstream, leave out: {' '.join(library.unused_tests)}")
+    if library.plugin:
+        lines.append("#   a pxr_plugin(), loaded through plugInfo.json only: keep its headers private (no header file")
+        lines.append("#   set) but still export the target and CMake package; see pxr-usd-shaders")
     return "\n".join(lines) + "\n\n"
 
 

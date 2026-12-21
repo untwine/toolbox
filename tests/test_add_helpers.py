@@ -134,6 +134,7 @@ class DeriveTest(TempTest):
 
     def test_locate(self):
         self.assertEqual(add.locate(self.mirror, "v26.08", "qux"), "pxr/base/qux")
+        self.assertEqual(add.locate(self.mirror, "v26.08", "plug1n"), "pxr/base/plugin/plug1n")
         with self.assertRaisesRegex(add.AddError, "pxr/base/dup"):
             add.locate(self.mirror, "v26.08", "dup")
         with self.assertRaisesRegex(add.AddError, "nothing"):

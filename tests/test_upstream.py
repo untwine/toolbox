@@ -84,6 +84,14 @@ class ParseTest(TempTest):
         with self.assertRaisesRegex(upstream.UpstreamError, "mystery"):
             upstream.derive_deps(library, KNOWN)
 
+    def test_plugin(self):
+        text = ("pxr_plugin(usdShaders\n    LIBRARIES\n        ar\n        usdShade\n"
+                "    PRIVATE_CLASSES\n        discoveryPlugin\n    RESOURCE_FILES\n        plugInfo.json\n)\n")
+        library = upstream.parse_pxr_library(text)
+        self.assertEqual((library.name, library.plugin, library.has_python), ("usdShaders", True, False))
+        self.assertEqual(library.libraries, ("ar", "usdShade"))
+        self.assertFalse(upstream.parse_pxr_library(TF).plugin)
+
     def test_missing_declaration(self):
         with self.assertRaises(upstream.UpstreamError):
             upstream.parse_pxr_library("project(x)\n")

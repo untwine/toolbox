@@ -189,6 +189,7 @@ def extra_libraries() -> dict[str, str]:
         "pxr/base/zed/CMakeLists.txt": "pxr_library(zed\n    LIBRARIES\n        arch\n        nope\n)\n",
         "pxr/base/nope/CMakeLists.txt": "pxr_library(nope\n    LIBRARIES\n        arch\n)\n",
         "pxr/base/dup/CMakeLists.txt": "pxr_library(dup\n    LIBRARIES\n        arch\n)\n",
+        "pxr/base/plugin/plug1n/CMakeLists.txt": "pxr_plugin(plug1n\n    LIBRARIES\n        arch\n)\n",
         "pxr/usd/dup/CMakeLists.txt": "pxr_library(dup\n    LIBRARIES\n        arch\n)\n",
     }
 

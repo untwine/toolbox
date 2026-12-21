@@ -36,6 +36,7 @@ class PxrLibrary:
     sections: dict[str, tuple[str, ...]] = field(default_factory=dict)
     test_plugins: tuple[TestPlugin, ...] = ()
     unused_tests: tuple[str, ...] = ()
+    plugin: bool = False
 
 
 @dataclass(frozen=True)
@@ -89,10 +90,10 @@ def parse_unused_tests(text: str) -> tuple[str, ...]:
 
 def parse_pxr_library(cmake: str) -> PxrLibrary:
     text = _strip_comments(cmake)
-    match = re.search(r"\bpxr_library\(([^)]*)\)", text)
+    match = re.search(r"\b(pxr_library|pxr_plugin)\(([^)]*)\)", text)
     if not match:
-        raise UpstreamError("no pxr_library() declaration found")
-    tokens = match.group(1).split()
+        raise UpstreamError("no pxr_library() or pxr_plugin() declaration found")
+    tokens = match.group(2).split()
     name = tokens[0]
     sections = _sections(tokens[1:], f"pxr_library({name})")
     variables = _variables(text)
@@ -110,7 +111,7 @@ def parse_pxr_library(cmake: str) -> PxrLibrary:
     expanded = {key: tuple(expand(values)) for key, values in sections.items()}
     has_python = any(expanded.get(key) for key in ("PYMODULE_CPPFILES", "PYMODULE_FILES", "PYTHON_CPPFILES"))
     return PxrLibrary(name, expanded.get("LIBRARIES", ()), has_python, expanded, parse_test_plugins(cmake),
-                      parse_unused_tests(cmake))
+                      parse_unused_tests(cmake), plugin=match.group(1) == "pxr_plugin")
 
 
 def derive_deps(library: PxrLibrary, known: set[str]) -> Dependencies:
