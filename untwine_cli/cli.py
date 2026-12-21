@@ -234,6 +234,21 @@ def _publish_run(m: Manifest, args: argparse.Namespace) -> int:
 COMMANDS.append(("publish-repo", "create the GitHub repository of a new library and push it", _publish_args, _publish_run))
 
 
+def _configure_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("repos", nargs="*", help="repositories to configure (default: every one in untwine.toml)")
+
+
+def _configure_run(m: Manifest, args: argparse.Namespace) -> int:
+    from . import add
+    for name in args.repos or list(m.repos):
+        print(f"{name}: {'configured' if add.configure_repo(m, name, confirm=confirm) else 'skipped'}")
+    return 0
+
+
+COMMANDS.append(("configure-repo", "set a published repository's description, topics and release environment",
+                 _configure_args, _configure_run))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="untwine")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)

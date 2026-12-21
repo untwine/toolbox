@@ -50,6 +50,7 @@ class Manifest:
     openusd: str
     tbb: str
     repos: dict[str, Repo]
+    release_reviewer: str = ""
 
     def repo_path(self, name: str) -> Path:
         return self.workspace / name
@@ -110,6 +111,7 @@ def load(path: Path) -> Manifest:
             path=path.resolve(),
             workspace=(path.resolve().parent / data.get("workspace", "..")).resolve(),
             upstream_url=data["upstream_url"], github_org=data["github_org"],
+            release_reviewer=data.get("release_reviewer", ""),
             openusd=release["openusd"], tbb=release["tbb"],
             repos={name: _repo(name, spec) for name, spec in data["repos"].items()},
         )

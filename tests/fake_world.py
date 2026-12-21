@@ -197,6 +197,7 @@ MANIFEST = textwrap.dedent("""\
     workspace = ".."
     upstream_url = "{url}"
     github_org = "untwine"
+    release_reviewer = "reviewer"
 
     [release]
     openusd = "v26.08"
@@ -304,6 +305,7 @@ def config_files(tag: str) -> dict[str, str]:
 
             class PxrFooConan(ConanFile):
                 name = "pxr-foo"
+                description = "Foo library used in OpenUSD"
                 version = "{short}"
                 options = {{"shared": [True, False], "python_version": ["ANY", None]}}
                 default_options = {{"shared": True, "python_version": None}}

@@ -449,6 +449,36 @@ def add(m: Manifest, lib: str, *, upstream_path: str | None = None, python: str 
     return target, sibling
 
 
+def repo_settings(m: Manifest, name: str) -> tuple[str, list[str]]:
+    """The GitHub description (the package's own) and topics of a repository."""
+    recipe = gitutil.blob(m.repo_path(name), "main", "conanfile.py")
+    found = re.search(r'^\s*description = "([^"]+)"', recipe.decode() if recipe else "", re.M)
+    if not found:
+        raise AddError(f"{name}: conanfile.py on main has no description to use for the repository")
+    return found.group(1), ["pixar", "open-usd", name.removeprefix("pxr-")]
+
+
+def _settings_lines(m: Manifest, slug: str, description: str, topics: list[str]) -> list[str]:
+    if not m.release_reviewer:
+        raise AddError("untwine.toml sets no release_reviewer; releases must be reviewed")
+    return [f"set the description of {slug} to {description!r}", f"set its topics to {', '.join(topics)}",
+            f"require {m.release_reviewer}'s review in its 'release' environment, keeping its other protection"]
+
+
+def configure_repo(m: Manifest, name: str, *, confirm: Callable[[list[str]], bool]) -> bool:
+    """Apply the description, topics and release environment to an already published repository."""
+    if name not in m.repos or not m.repo_path(name).is_dir():
+        raise AddError(f"{name} is not a repository in untwine.toml")
+    slug = github.slug(m, name)
+    if github.repo_url(slug) is None:
+        raise AddError(f"{slug} does not exist on GitHub; publish it with publish-repo")
+    description, topics = repo_settings(m, name)
+    if not confirm(_settings_lines(m, slug, description, topics)):
+        return False
+    github.configure_repo(slug, description, topics, m.release_reviewer)
+    return True
+
+
 def publish_repo(m: Manifest, name: str, *, confirm: Callable[[list[str]], bool]) -> str | None:
     repo = m.repos.get(name)
     path = m.repo_path(name)
@@ -465,14 +495,17 @@ def publish_repo(m: Manifest, name: str, *, confirm: Callable[[list[str]], bool]
     if findings:
         raise AddError(f"{name} is not ready to publish:\n  " + "\n  ".join(f"{f.check}: {f.message}" for f in findings))
     slug = github.slug(m, name)
+    description, topics = repo_settings(m, name)
     main, usd = gitutil.rev(path, "main"), gitutil.rev(path, "open-usd")
     first = f"push to the existing origin of {name} (resuming)" if has_origin else \
         f"create the public GitHub repository {slug} (or reuse it if a previous attempt created it empty)"
-    if not confirm([first, f"push main {main[:12]} and open-usd {usd[:12]} to it"]):
+    if not confirm([first, *_settings_lines(m, slug, description, topics),
+                    f"push main {main[:12]} and open-usd {usd[:12]} to it"]):
         return None
     if not has_origin:
-        url = github.repo_url(slug) or github.create_repo(slug, f"OpenUSD's '{repo.lib}' library as a standalone package.")
+        url = github.repo_url(slug) or github.create_repo(slug, description)
         gitutil.run(path, "remote", "add", "origin", url)
+    github.configure_repo(slug, description, topics, m.release_reviewer)
     gitutil.run(path, "push", "--quiet", "--atomic", "--force-with-lease=refs/heads/main:",
                 "--force-with-lease=refs/heads/open-usd:", "origin", "main", "open-usd")
     gitutil.run(path, "fetch", "--quiet", "origin")

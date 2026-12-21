@@ -36,5 +36,10 @@
    ([`validation.md`](validation.md)). Put each genuine fix in its own commit.
 4. `./untwine verify pxr-<lib> --diff` must be clean.
 5. `./untwine publish-repo pxr-<lib>` creates the public GitHub repository
-   and pushes `main` and `open-usd` after confirmation. Commit the updated
+   and pushes `main` and `open-usd` after confirmation. It also sets the
+   repository's description to the package's (`conanfile.py`), its topics to
+   `pixar`, `open-usd` and the name without `pxr-`, and creates the `release`
+   environment the release workflows publish from, with `release_reviewer`
+   from `untwine.toml` as required reviewer. `./untwine configure-repo` applies
+   the same settings to repositories that already exist. Commit the updated
    `untwine.toml`.

@@ -4,6 +4,8 @@
 workspace = ".."
 upstream_url = "git@github.com:PixarAnimationStudios/OpenUSD.git"
 github_org = "untwine"
+# Required reviewer of every repository's "release" environment.
+release_reviewer = "buddly27"
 
 [release]
 openusd = "v26.11.1"

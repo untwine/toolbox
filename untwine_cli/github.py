@@ -56,6 +56,26 @@ def create_repo(repo_slug: str, description: str) -> str:
     return _call(["repo", "view", repo_slug, "--json", "sshUrl", "--jq", ".sshUrl"]).strip()
 
 
+def configure_repo(repo_slug: str, description: str, topics: list[str], reviewer: str) -> None:
+    """Set the description and topics, and gate the "release" environment on `reviewer`."""
+    _call(["repo", "edit", repo_slug, "--description", description])
+    _call(["api", "-X", "PUT", f"repos/{repo_slug}/topics", "--input", "-"], json.dumps({"names": topics}))
+    if not reviewer:
+        raise GitHubError(f"{repo_slug}: no release reviewer configured; refusing to leave releases unreviewed")
+    user = int(_call(["api", f"users/{reviewer}", "--jq", ".id"]).strip())
+    current = _gh(["api", f"repos/{repo_slug}/environments/release"])
+    if current.returncode != 0 and "HTTP 404" not in current.stderr:
+        raise GitHubError(f"cannot read the release environment of {repo_slug}: {current.stderr.strip()}")
+    existing = json.loads(current.stdout) if current.returncode == 0 else {}
+    rules = {r["type"]: r for r in existing.get("protection_rules", [])}
+    # Keep whatever else protects releases; the API replaces every rule this call omits.
+    body = {"reviewers": [{"type": "User", "id": user}],
+            "prevent_self_review": rules.get("required_reviewers", {}).get("prevent_self_review", False),
+            "deployment_branch_policy": existing.get("deployment_branch_policy"),
+            "wait_timer": rules.get("wait_timer", {}).get("wait_timer", 0)}
+    _call(["api", "-X", "PUT", f"repos/{repo_slug}/environments/release", "--input", "-"], json.dumps(body))
+
+
 def repo_url(repo_slug: str) -> str | None:
     proc = _gh(["repo", "view", repo_slug, "--json", "sshUrl", "--jq", ".sshUrl"])
     return proc.stdout.strip() or None if proc.returncode == 0 else None

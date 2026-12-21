@@ -1,3 +1,4 @@
+import dataclasses
 from unittest import mock
 
 from tests.fake_gh import FakeGh
@@ -31,6 +32,31 @@ class PublishRepoTest(TempTest):
         resolve_all_markers(self.path)
         sh_git(self.path, "commit", "-q", "-a", "--amend", "--no-edit")
 
+    def test_configure_published_repo(self):
+        self.resolve_markers()
+        add.publish_repo(self.m, "pxr-qux", confirm=lambda lines: True)
+        m = dataclasses.replace(self.m, release_reviewer="someone")
+        shown = []
+        self.assertFalse(add.configure_repo(m, "pxr-qux", confirm=lambda lines: shown.extend(lines) or False))
+        self.assertIn("require someone's review in its 'release' environment, keeping its other protection", shown)
+        self.assertTrue(add.configure_repo(m, "pxr-qux", confirm=lambda lines: True))
+        self.assertEqual(self.gh.settings["untwine/pxr-qux"]["environments"]["reviewers"], [{"type": "User", "id": 4242}])
+        policy = {"protected_branches": True, "custom_branch_policies": False}
+        self.gh.environments["untwine/pxr-qux"] = {"deployment_branch_policy": policy, "protection_rules": [
+            {"type": "wait_timer", "wait_timer": 5}, {"type": "required_reviewers", "prevent_self_review": True}]}
+        add.configure_repo(m, "pxr-qux", confirm=lambda lines: True)
+        kept = self.gh.settings["untwine/pxr-qux"]["environments"]
+        self.assertEqual((kept["deployment_branch_policy"], kept["wait_timer"], kept["prevent_self_review"]),
+                         (policy, 5, True))
+        self.gh.environments["untwine/pxr-qux"] = "error"
+        with self.assertRaisesRegex(UntwineError, "cannot read the release environment"):
+            add.configure_repo(m, "pxr-qux", confirm=lambda lines: True)
+        with self.assertRaisesRegex(UntwineError, "no release_reviewer"):
+            add.configure_repo(dataclasses.replace(m, release_reviewer=""), "pxr-qux", confirm=lambda lines: True)
+        with self.assertRaisesRegex(UntwineError, "does not exist on GitHub"):
+            local_only = next(n for n in m.repos if n != "pxr-qux" and m.repo_path(n).is_dir())
+            add.configure_repo(m, local_only, confirm=lambda lines: True)
+
     def test_publish_refuses_markers(self):
         with self.assertRaisesRegex(UntwineError, "todo"):
             add.publish_repo(self.m, "pxr-qux", confirm=lambda lines: True)
@@ -46,5 +72,11 @@ class PublishRepoTest(TempTest):
         self.assertEqual(sh_git(origin, "rev-parse", "refs/heads/main"), gitutil.rev(self.path, "main"))
         self.assertEqual(sh_git(origin, "rev-parse", "refs/heads/open-usd"), gitutil.rev(self.path, "open-usd"))
         self.assertEqual(gitutil.git(self.path, "rev-parse", "--abbrev-ref", "main@{upstream}"), "origin/main")
+        description, _ = add.repo_settings(self.m, "pxr-qux")
+        self.assertEqual(self.gh.settings["untwine/pxr-qux"], {
+            "description": description, "topics": ["pixar", "open-usd", "qux"],
+            "environments": {"environment": "release", "reviewers": [{"type": "User", "id": 4242}],
+                             "prevent_self_review": False, "deployment_branch_policy": None, "wait_timer": 0},
+        })
         with self.assertRaisesRegex(UntwineError, "already published"):
             add.publish_repo(self.m, "pxr-qux", confirm=lambda lines: True)
