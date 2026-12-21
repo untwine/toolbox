@@ -108,6 +108,13 @@ module ships with correct `@rpath` dependency entries and nothing to
 resolve them with. Verify which install paths a conditional actually covers
 before assuming the target already handles this.
 
+The opposite trap: wheels must *not* take `INSTALL_RPATH_USE_LINK_PATH`.
+Under scikit-build the linked dependencies live in pip's temporary build
+environment (`/tmp/build-env-*`), deleted after the build, so the flag only
+bakes dead, world-writable `/tmp` paths into the module. Installed wheels find
+every dependency in the shared `pxr/.libs` through `$ORIGIN/../.libs`, so guard
+the flag with `if(NOT SKBUILD)`, as the C++ library already is.
+
 ## Wheel validation
 
 A Python-enabled repository is not validated merely because bindings import

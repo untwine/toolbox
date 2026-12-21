@@ -152,6 +152,15 @@ class VerifyTest(TempTest):
         commit(self.world.clone, {}, "stray files")
         self.assertTrue({"root-source", "ci", "todo"} <= self.checks())
 
+    def test_python_rpath_guard(self):
+        rel = "src/python/CMakeLists.txt"
+        guarded = ("set_target_properties(pyFoo PROPERTIES INSTALL_RPATH x)\nif(NOT SKBUILD)\n"
+                   "    set_target_properties(pyFoo PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)\nendif()\n")
+        commit(self.world.clone, {rel: guarded}, "guarded")
+        self.assertNotIn("python-rpath", self.checks())
+        commit(self.world.clone, {rel: "set_target_properties(pyFoo PROPERTIES\n    INSTALL_RPATH_USE_LINK_PATH TRUE\n)\n"}, "unguarded")
+        self.assertIn("python-rpath", self.checks())
+
     def test_leftover_todo_block(self):
         commit(self.world.clone, {"src/CMakeLists.txt": "# Python, and test lists with this library's own, "
                                   "declared upstream as:\n#   PUBLIC_HEADERS: api.h\n"}, "half-cleaned block")

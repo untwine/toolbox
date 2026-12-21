@@ -26,6 +26,7 @@ PLUG_INFO_PLACEHOLDER = re.compile(r"@(?:TEST_)?PLUG_INFO_[A-Z_]+@")
 FP_CONTRACT = re.compile(r"if \(NOT MSVC\)\n(?:\s*#[^\n]*\n)*\s*add_compile_options\(-ffp-contract=off\)")
 # The second marker catches the rest of add's multi-line block once its first line is gone.
 MARKERS = ("TODO(untwine)", "declared upstream as:")
+GUARDED_LINK_PATH = re.compile(r"if\(NOT SKBUILD\)\n\s*set_target_properties\(\w+ PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE\)")
 RESOURCE_PLUGIN = re.compile(r'"Type":\s*"resource"')
 INSTALLED_PLUGINS = re.compile(r"['\"/][A-Z][a-z]+Plugins\b")
 AGENTS_MD = """\
@@ -94,6 +95,10 @@ def _cmake(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     if not FP_CONTRACT.search(tree.text("CMakeLists.txt") or ""):
         found.append(Finding("fp-contract", "CMakeLists.txt does not build with -ffp-contract=off under "
                                             "'if (NOT MSVC)': Apple's clang and aarch64 GCC fuse multiply-adds"))
+    py = tree.text("src/python/CMakeLists.txt") or ""
+    if py.count("INSTALL_RPATH_USE_LINK_PATH TRUE") != len(GUARDED_LINK_PATH.findall(py)):
+        found.append(Finding("python-rpath", "src/python/CMakeLists.txt uses INSTALL_RPATH_USE_LINK_PATH outside "
+                                             "'if(NOT SKBUILD)': wheels would list pip's temporary build environment"))
     src = tree.text("src/CMakeLists.txt")
     if src is not None and "cxx_std_17" not in src:
         found.append(Finding("cxx-standard", "src/CMakeLists.txt does not set target_compile_features(... cxx_std_17)"))
