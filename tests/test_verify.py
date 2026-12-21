@@ -161,6 +161,18 @@ class VerifyTest(TempTest):
         commit(self.world.clone, {rel: "set_target_properties(pyFoo PROPERTIES\n    INSTALL_RPATH_USE_LINK_PATH TRUE\n)\n"}, "unguarded")
         self.assertIn("python-rpath", self.checks())
 
+    def test_library_wheel_rpath(self):
+        rel = "src/CMakeLists.txt"
+        base = self.world.clone.joinpath(rel).read_text() + "add_library(foo x.cpp)\n"
+        conan_only = "if(NOT WIN32 AND NOT SKBUILD)\n    set_target_properties(foo PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)\nendif()\n"
+        commit(self.world.clone, {rel: base + conan_only}, "conan-only rpath")
+        self.assertIn("library-rpath", self.checks())
+        wheel = ('if(SKBUILD AND APPLE)\n    set_target_properties(foo PROPERTIES INSTALL_RPATH "@loader_path")\n'
+                 'elseif(SKBUILD AND NOT WIN32)\n    set_target_properties(foo PROPERTIES INSTALL_RPATH "$ORIGIN")\n'
+                 'elseif(NOT WIN32)\n    set_target_properties(foo PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)\nendif()\n')
+        commit(self.world.clone, {rel: base + wheel}, "wheel rpath")
+        self.assertNotIn("library-rpath", self.checks())
+
     def test_leftover_todo_block(self):
         commit(self.world.clone, {"src/CMakeLists.txt": "# Python, and test lists with this library's own, "
                                   "declared upstream as:\n#   PUBLIC_HEADERS: api.h\n"}, "half-cleaned block")

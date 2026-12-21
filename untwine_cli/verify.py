@@ -100,6 +100,10 @@ def _cmake(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
         found.append(Finding("python-rpath", "src/python/CMakeLists.txt uses INSTALL_RPATH_USE_LINK_PATH outside "
                                              "'if(NOT SKBUILD)': wheels would list pip's temporary build environment"))
     src = tree.text("src/CMakeLists.txt")
+    if src and "INSTALL_RPATH_USE_LINK_PATH TRUE" in src and not all(
+            f'INSTALL_RPATH "{origin}"' in src for origin in ("@loader_path", "$ORIGIN")):
+        found.append(Finding("library-rpath", "src/CMakeLists.txt gives the library no @loader_path/$ORIGIN RPATH in "
+                                              "wheels: plugins Plug loads then miss their dependencies in .libs"))
     if src is not None and "cxx_std_17" not in src:
         found.append(Finding("cxx-standard", "src/CMakeLists.txt does not set target_compile_features(... cxx_std_17)"))
     for rel in ("CMakeLists.txt", "src/CMakeLists.txt"):

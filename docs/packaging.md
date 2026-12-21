@@ -136,39 +136,34 @@ extension module's `lib/python*/site-packages/pxr/<Lib>/`). Compute that
 explicitly via `file(RELATIVE_PATH ...)` rather than hardcoding `../..`, so
 it survives layout changes.
 
-For the plain C++ library target itself (`tf`, `gf`), scope the fix to
-exclude `SKBUILD` entirely, rather than leaving it on unconditionally:
+For the plain C++ library target itself (`tf`, `gf`), keep
+`INSTALL_RPATH_USE_LINK_PATH` out of wheels and give wheel builds a
+loader-relative rpath instead, since every library sits in the same
+`pxr/.libs` directory:
 
 ```cmake
-if(NOT WIN32 AND NOT SKBUILD)
+if(SKBUILD AND APPLE)
+    set_target_properties(<lib> PROPERTIES INSTALL_RPATH "@loader_path")
+elseif(SKBUILD AND NOT WIN32)
+    set_target_properties(<lib> PROPERTIES INSTALL_RPATH "$ORIGIN")
+elseif(NOT WIN32)
     set_target_properties(<lib> PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
 endif()
 ```
 
-`tf`/`gf` had *zero* rpath handling at all before this fix, in either the
-Conan or the wheel path, and wheels already worked correctly under that
-code — so a `SKBUILD`-specific override on `tf`/`gf` themselves (analogous
-to `pyTf`'s) was tried and removed again as unvalidated, speculative code.
-The reasoning in the note above (flattening + no rpath chaining) explains
-why it's unneeded: the extension module (`pyTf`, always the actual thing a
-consumer loads, in *both* the wheel and the Conan case) already carries
-every dependency directly on its own `NEEDED`/`LC_LOAD_DYLIB` list, resolved
-via its own rpath — `libPxrTf.dylib`'s own rpath is never consulted for the
-wheel path either, matching the observed fact that wheels never needed it.
+`INSTALL_RPATH_USE_LINK_PATH` computes its paths from the *build-time* link
+line, which in a wheel build points at a `-dev` build-only package's
+temporary location, so it would bake build-machine paths into a public
+artifact.
 
-Explicitly exclude `SKBUILD` rather than leaving the property on
-unconditionally: `INSTALL_RPATH_USE_LINK_PATH` computes its paths from the
-*build-time* link line, which in a wheel build point at a `-dev` build-only
-package's temporary location, not the separately pip-installed runtime
-package's final location. Since nothing in the wheel path ever consults
-`tf`/`gf`'s own rpath, those entries would be strictly dead — but "inert"
-isn't the same as "no reason not to leave it out." Baking unused,
-build-machine-specific absolute paths into a shipped wheel binary is an
-avoidable wart (it leaks CI directory structure into a public artifact for
-zero benefit), so scope the property to the path that actually needs it and
-verify with `otool -l`/`readelf -d` that the wheel-built binary's rpath is
-completely empty, matching its pre-fix behavior exactly — not just checking
-that the *right* entries are present, but that no *extra* ones snuck in.
+The loader-relative rpath is needed because the Python module is not the
+only way a library gets loaded. Imported through Python, the module's own
+rpath resolves the whole chain. But Plug opens plugin libraries directly
+(`from pxr import Sdr; Sdr.Registry()` opens usdShade's and usdShaders'
+libraries; validation opens every validator library), from `libPxrPlug`,
+which has no rpath. A library without one then fails with `Library not
+loaded: @rpath/libPxrUsdGeom.dylib` unless an earlier import happened to load
+its dependencies.
 
 Fixing a Python extension module's (or a plain library's) own rpath does
 **not** make an arbitrary downstream C++ consumer of the underlying library
