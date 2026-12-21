@@ -556,10 +556,12 @@ published. A dormant or preventive fix still belongs in its owning commit.
 
 When the published version is actually broken:
 
-1. PyPI never replaces the file of a published version. Append a trailing
-   numeric segment: `2023.1.0` -> `2023.1.0.1`. Bump `pyproject-dev.toml`
-   too when the fix touches compiled code: the `-dev` wheel bundles its own
-   copy of the library, so it ships the bug as well.
+1. PyPI never replaces the file of a published version. Bump the patch
+   segment: `26.11.1` -> `26.11.2`, `26.11` -> `26.11.1`. pxr-tbb, versioned
+   after oneTBB, appends a trailing segment instead: `2023.1.0` ->
+   `2023.1.0.1`. Bump `pyproject-dev.toml` too when the fix touches compiled
+   code: the `-dev` wheel bundles its own copy of the library, so it ships
+   the bug as well. Release both wheels to TestPyPI and PyPI.
 2. Check every sibling for a pin on the fixed package. A wildcard on the
    changed segment (`pxr-tbb-dev==2023.1.0.*`) already accepts the bump; an
    exact pin must be updated alongside the fix.
@@ -567,7 +569,7 @@ When the published version is actually broken:
    other change: a configuration fix and the bump both go into
    `Add minimal release configuration.`. A republish never gets a commit of
    its own; push the rewritten branch with `--force-with-lease`.
-4. The next sync drops the trailing segment: package versions return to the
+4. The next sync drops the patch bump: package versions return to the
    OpenUSD release (`26.8.1` -> `26.11`). Upstream hotfix tags (`v26.11.1`)
    never reach package versions, since CMake keeps reporting `0.26.11`; only
    the README cites the full tag.
