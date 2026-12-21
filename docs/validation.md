@@ -69,6 +69,9 @@ Build and packaging ([`packaging.md`](packaging.md),
   package (Unix only; plain C++ libraries use `@loader_path`/`$ORIGIN` in wheels
   instead of `INSTALL_RPATH_USE_LINK_PATH`)
 * `moduleDeps.cpp` checked in for libraries with a Python module
+* `test/testWheel.py` and the `release-tag` action identical to the toolbox's,
+  wired into `pypi.yml` and `conan.yml`, and the PyPI metadata in both
+  `pyproject` files ([`packaging.md`](packaging.md#release-safeguards))
 * Conan: direct `requires()` only, `cmake_find_mode` `none`, `builddirs`,
   `cmake_target_name`, `system_package_version`, `python_version` forwarded to
   every direct dependency exposing it

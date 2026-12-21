@@ -548,6 +548,34 @@ check, says so on the line just above it, which also silences `test-unused`:
 add_executable(testArchPRead testArchPRead.cpp)
 ```
 
+## Release safeguards
+
+Every repository shares two files with the toolbox, which `verify` keeps
+identical to `untwine_cli/shared/` and `add` writes into new repositories:
+
+* `test/testWheel.py` smoke-tests each wheel before upload, through
+  cibuildwheel's `CIBW_TEST_COMMAND`, in a fresh environment holding the
+  wheel and its dependencies from PyPI. For a runtime wheel it opens each
+  library in `pxr/.libs` directly (Unix), loads its Plug plugin, imports
+  its module and checks every class of `generatedSchema.usda` against the
+  schema registry, each in its own interpreter so no earlier import hides
+  a failure. For a `-dev` wheel it builds a small CMake consumer that
+  finds the package, includes its `pxr.h` and links its target. A failure
+  fails the build job, so nothing is uploaded. On Linux, `$ORIGIN` only
+  covers a library's direct dependencies, so release level by level: a
+  level's check fails until the levels below it carry the fix on PyPI.
+* `.github/actions/release-tag/action.yml` runs after every PyPI,
+  TestPyPI and Conan upload. It tags the released commit `v<PyPI version>`
+  and lists what was published in that tag's GitHub Release, with the
+  OpenUSD tag and the commits on top of `open-usd`. If the tag already
+  names another commit, the job fails: a version is never reused for
+  different source.
+
+Both `pyproject` files also declare `license = "LicenseRef-TOST-1.0"`
+(pxr-tbb keeps oneTBB's `Apache-2.0`), `requires-python = ">=3.9"`, the
+`Untwine` maintainer, and `Issues` and `Changelog` URLs, which `verify`
+checks.
+
 ## Republishing a broken release
 
 Decide by whether *this specific fix* must go out now because the published
@@ -556,7 +584,9 @@ published. A dormant or preventive fix still belongs in its owning commit.
 
 When the published version is actually broken:
 
-1. PyPI never replaces the file of a published version. Bump the patch
+1. PyPI never replaces the file of a published version, and a release tag
+   never moves, so any re-release of different source, Conan-only
+   included, needs a new version. Bump the patch
    segment: `26.11.1` -> `26.11.2`, `26.11` -> `26.11.1`. pxr-tbb, versioned
    after oneTBB, appends a trailing segment instead: `2023.1.0` ->
    `2023.1.0.1`. Bump `pyproject-dev.toml` too when the fix touches compiled

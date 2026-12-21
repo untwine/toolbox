@@ -1,0 +1,79 @@
+name: Release tag
+description: >
+  Tag the released commit with its PyPI version, and list what was published
+  in the tag's GitHub Release. Fails if the tag already names another commit.
+
+inputs:
+  channel:
+    description: "pypi, testpypi or conan"
+    required: true
+  dev:
+    description: "Whether the -dev wheel was published"
+    required: false
+    default: "false"
+  conan-ref:
+    description: "Uploaded Conan reference with its recipe revision"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Tag and record the release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CHANNEL: ${{ inputs.channel }}
+        DEV: ${{ inputs.dev }}
+        CONAN_REF: ${{ inputs.conan-ref }}
+      run: |
+        project=pyproject.toml
+        if [[ "$DEV" == "true" ]]; then project=pyproject-dev.toml; fi
+        name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$project" | head -1)
+        version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$project" | head -1)
+        tag="v$version"
+        case "$CHANNEL" in
+          pypi) note="PyPI: [$name $version](https://pypi.org/project/$name/$version/)" ;;
+          testpypi) note="TestPyPI: [$name $version](https://test.pypi.org/project/$name/$version/)" ;;
+          conan) note="Conan: \`$CONAN_REF\`" ;;
+          *) echo "::error::unknown channel $CHANNEL"; exit 1 ;;
+        esac
+
+        existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null || true)
+        if [[ -z "$existing" ]]; then
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null \
+            || existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)
+        fi
+        if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+          echo "::error::$tag already tags $existing, not $GITHUB_SHA: bump the version for a re-release"
+          exit 1
+        fi
+
+        if ! gh release view "$tag" > /dev/null 2>&1; then
+          openusd=$(sed -n 's|.*OpenUSD/releases/tag/\(v[0-9.]*\)).*|\1|p' README.md | head -1)
+          {
+            if [[ -n "$openusd" ]]; then
+              echo "Built from OpenUSD [$openusd](https://github.com/PixarAnimationStudios/OpenUSD/releases/tag/$openusd)."
+              echo
+            fi
+            if git fetch --quiet origin open-usd 2> /dev/null; then
+              echo "Changes on top of OpenUSD:"
+              echo
+              git log --reverse --format='- %s' FETCH_HEAD..HEAD
+              echo
+            fi
+            echo "Published:"
+            echo
+          } > release-notes.md
+          gh release create "$tag" --verify-tag --title "$tag" --notes-file release-notes.md > /dev/null || true
+        fi
+
+        for attempt in 1 2 3; do
+          gh release view "$tag" --json body --jq .body > release-notes.md
+          if grep -qxF -- "- $note" release-notes.md; then exit 0; fi
+          echo "- $note" >> release-notes.md
+          gh release edit "$tag" --notes-file release-notes.md > /dev/null
+          sleep 5
+        done
+        gh release view "$tag" --json body --jq .body | grep -qxF -- "- $note" \
+          || { echo "::error::could not record '$note' in the $tag release"; exit 1; }

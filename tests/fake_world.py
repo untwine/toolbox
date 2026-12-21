@@ -329,11 +329,19 @@ def config_files(tag: str) -> dict[str, str]:
             [project]
             name = "pxr-foo"
             version = "{short}"
+            requires-python = ">=3.9"
+            license = "LicenseRef-TOST-1.0"
+            maintainers = [{{ name = "Untwine" }}]
             dependencies = [
                 "pxr-arch=={short}.*",
                 "pxr-boost=={short}.*",
                 "pxr-tbb==2023.1.0.*",
             ]
+
+            [project.urls]
+            Repository = "https://github.com/untwine/pxr-foo"
+            Issues = "https://github.com/untwine/pxr-foo/issues"
+            Changelog = "https://github.com/untwine/pxr-foo/releases"
             """),
         ".gitignore": "CMakeUserPresets.json\n/build/\n__pycache__/\n",
         "AGENTS.md": verify.AGENTS_MD,

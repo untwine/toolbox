@@ -172,6 +172,43 @@ def _gitignore(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
                     for match in UNANCHORED.finditer(text)]
 
 
+SHARED_FILES = {"test/testWheel.py": "testWheel.py", ".github/actions/release-tag/action.yml": "release-tag.yml"}
+_METADATA = {
+    "requires-python \">=3.9\"": r'^requires-python = ">=3\.9"$',
+    "a license expression": r'^license = "[^"]+"$',
+    "the Untwine maintainer": r'^maintainers = \[\{ name = "Untwine" \}\]$',
+    "an Issues URL": r'^Issues = "https://github\.com/untwine/[\w-]+/issues"$',
+    "a Changelog URL": r'^Changelog = "https://github\.com/untwine/[\w-]+/releases"$',
+}
+
+
+def shared_text(rel: str) -> str:
+    return (Path(__file__).parent / "shared" / SHARED_FILES[rel]).read_text()
+
+
+def _release(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
+    found = []
+    pypi, conan = tree.text(".github/workflows/pypi.yml"), tree.text(".github/workflows/conan.yml")
+    wheels = pypi is not None and "cibuildwheel" in pypi
+    needed = (["test/testWheel.py"] if wheels else []) + \
+        ([".github/actions/release-tag/action.yml"] if pypi is not None or conan is not None else [])
+    found += [Finding("shared-file", f"{rel} is missing or differs from the toolbox's") for rel in needed
+              if tree.text(rel) != shared_text(rel)]
+    if wheels and "CIBW_TEST_COMMAND: python {project}/test/testWheel.py" not in pypi:
+        found.append(Finding("wheel-test", "pypi.yml does not smoke-test each wheel with test/testWheel.py before upload"))
+    found += [Finding("release-tag", f".github/workflows/{name}.yml does not tag the release with ./.github/actions/release-tag")
+              for name, text in (("pypi", pypi), ("conan", conan))
+              if text is not None and "uses: ./.github/actions/release-tag" not in text]
+    for rel in ("pyproject.toml", "pyproject-dev.toml"):
+        text = tree.text(rel)
+        missing = [what for what, pattern in _METADATA.items() if text is not None and not re.search(pattern, text, re.M)]
+        if repo.kind != "support" and text is not None and 'license = "LicenseRef-TOST-1.0"' not in text:
+            missing.append("license \"LicenseRef-TOST-1.0\"")
+        if missing:
+            found.append(Finding("metadata", f"{rel} lacks {', '.join(dict.fromkeys(missing))}"))
+    return found
+
+
 def _agents(tree: _Tree, m: Manifest, repo: Repo) -> list[Finding]:
     return [] if tree.text("AGENTS.md") == AGENTS_MD else [Finding("agents", "AGENTS.md is missing or differs from the toolbox's")]
 
@@ -280,7 +317,8 @@ def check_history(path: Path, repo: Repo, base: str, head: str) -> list[Finding]
 def run_checks(path: Path, m: Manifest, repo: Repo, base: str = "open-usd", head: str = "HEAD") -> list[Finding]:
     tree = _Tree(path)
     found: list[Finding] = []
-    for check in (_source, _layout, _cmake, _conan, _bridges, _gitignore, _agents, _windows_path, _ci, _pins, _test_plugins,
+    for check in (_source, _layout, _cmake, _conan, _bridges, _gitignore, _agents, _release, _windows_path, _ci, _pins,
+                  _test_plugins,
                   _installed_plugin_paths, _unused_tests, _markers):
         found += check(tree, m, repo)
     return found + check_history(path, repo, base, head)

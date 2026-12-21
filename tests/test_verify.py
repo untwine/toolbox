@@ -152,6 +152,25 @@ class VerifyTest(TempTest):
         commit(self.world.clone, {}, "stray files")
         self.assertTrue({"root-source", "ci", "todo"} <= self.checks())
 
+    def test_release_files(self):
+        self.assertFalse({"shared-file", "wheel-test", "release-tag", "metadata"} & self.checks())
+        pypi = ("jobs:\n  build:\n    steps:\n      - uses: pypa/cibuildwheel@v4.2.0\n        env:\n"
+                "          CIBW_TEST_COMMAND: python {project}/test/testWheel.py\n"
+                "      - uses: ./.github/actions/release-tag\n")
+        commit(self.world.clone, {".github/workflows/pypi.yml": pypi}, "pypi workflow without its shared files")
+        self.assertIn("shared-file", self.checks())
+        commit(self.world.clone, {rel: verify.shared_text(rel) for rel in verify.SHARED_FILES}, "shared files")
+        self.assertNotIn("shared-file", self.checks())
+        self.assertNotIn("wheel-test", self.checks())
+        commit(self.world.clone, {".github/workflows/pypi.yml": pypi.replace("CIBW_TEST_COMMAND", "CIBW_X")}, "untested")
+        self.assertIn("wheel-test", self.checks())
+        commit(self.world.clone, {".github/workflows/pypi.yml": pypi.replace("release-tag", "other")}, "untagged")
+        self.assertIn("release-tag", self.checks())
+        text = self.world.clone.joinpath("pyproject.toml").read_text()
+        commit(self.world.clone, {"pyproject.toml": text.replace('requires-python = ">=3.9"', 'requires-python = ">=3.8"')},
+               "old python floor")
+        self.assertIn("metadata", self.checks())
+
     def test_python_rpath_guard(self):
         rel = "src/python/CMakeLists.txt"
         guarded = ("set_target_properties(pyFoo PROPERTIES INSTALL_RPATH x)\nif(NOT SKBUILD)\n"

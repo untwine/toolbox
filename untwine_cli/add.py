@@ -290,7 +290,7 @@ def _config_paths(clone: Path, sibling: Repo) -> list[str]:
         status, path = line.split("\t", 1)
         if status not in ("A", "M") or path not in present:
             continue
-        if path.startswith("test/") and path not in ("test/CMakeLists.txt", "test/testWrapper.py"):
+        if path.startswith("test/") and path not in ("test/CMakeLists.txt", "test/testWrapper.py", "test/testWheel.py"):
             continue
         if path.startswith("src/") and path not in ("src/CMakeLists.txt", "src/python/CMakeLists.txt") \
                 and not path.endswith("/moduleDeps.cpp"):
@@ -402,6 +402,9 @@ def _configure(m: Manifest, target: Path, lib: str, sibling: Repo, deps: list[st
                                       + "; ".join(odd[:5])) + "\n" + text
         destination.write_text(text)
     (target / "AGENTS.md").write_text(verify.AGENTS_MD)
+    for rel in verify.SHARED_FILES:
+        (target / rel).parent.mkdir(parents=True, exist_ok=True)
+        (target / rel).write_text(verify.shared_text(rel))
     _test_plugins(target, lib, library.test_plugins)
     gitutil.run(target, "add", "-A")
     message = config_message("boost" in deps, plugins=bool(library.test_plugins), unused=library.unused_tests)
