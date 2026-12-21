@@ -42,12 +42,13 @@ class PublishRepoTest(TempTest):
         self.assertTrue(add.configure_repo(m, "pxr-qux", confirm=lambda lines: True))
         self.assertEqual(self.gh.settings["untwine/pxr-qux"]["environments"]["reviewers"], [{"type": "User", "id": 4242}])
         policy = {"protected_branches": True, "custom_branch_policies": False}
-        self.gh.environments["untwine/pxr-qux"] = {"deployment_branch_policy": policy, "protection_rules": [
+        self.gh.environments["untwine/pxr-qux"] = {"deployment_branch_policy": policy, "can_admins_bypass": False,
+                                                   "protection_rules": [
             {"type": "wait_timer", "wait_timer": 5}, {"type": "required_reviewers", "prevent_self_review": True}]}
         add.configure_repo(m, "pxr-qux", confirm=lambda lines: True)
         kept = self.gh.settings["untwine/pxr-qux"]["environments"]
-        self.assertEqual((kept["deployment_branch_policy"], kept["wait_timer"], kept["prevent_self_review"]),
-                         (policy, 5, True))
+        self.assertEqual((kept["deployment_branch_policy"], kept["wait_timer"], kept["prevent_self_review"],
+                          kept["can_admins_bypass"]), (policy, 5, True, False))
         self.gh.environments["untwine/pxr-qux"] = "error"
         with self.assertRaisesRegex(UntwineError, "cannot read the release environment"):
             add.configure_repo(m, "pxr-qux", confirm=lambda lines: True)
@@ -76,7 +77,8 @@ class PublishRepoTest(TempTest):
         self.assertEqual(self.gh.settings["untwine/pxr-qux"], {
             "description": description, "topics": ["pixar", "open-usd", "qux"],
             "environments": {"environment": "release", "reviewers": [{"type": "User", "id": 4242}],
-                             "prevent_self_review": False, "deployment_branch_policy": None, "wait_timer": 0},
+                             "prevent_self_review": False, "deployment_branch_policy": None, "wait_timer": 0,
+                             "can_admins_bypass": True},
         })
         with self.assertRaisesRegex(UntwineError, "already published"):
             add.publish_repo(self.m, "pxr-qux", confirm=lambda lines: True)

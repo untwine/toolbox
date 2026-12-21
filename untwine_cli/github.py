@@ -72,7 +72,8 @@ def configure_repo(repo_slug: str, description: str, topics: list[str], reviewer
     body = {"reviewers": [{"type": "User", "id": user}],
             "prevent_self_review": rules.get("required_reviewers", {}).get("prevent_self_review", False),
             "deployment_branch_policy": existing.get("deployment_branch_policy"),
-            "wait_timer": rules.get("wait_timer", {}).get("wait_timer", 0)}
+            "wait_timer": rules.get("wait_timer", {}).get("wait_timer", 0),
+            "can_admins_bypass": existing.get("can_admins_bypass", True)}
     _call(["api", "-X", "PUT", f"repos/{repo_slug}/environments/release", "--input", "-"], json.dumps(body))
 
 
