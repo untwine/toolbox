@@ -162,9 +162,10 @@ its tag.
 ### Testing gh-actions changes
 
 gh-actions' `canary.yml` runs on every push there: the test workflows
-against pxr-arch (no Python) and pxr-usd-shade, the wheel workflow against
-pxr-arch (both wheels) and pxr-tf, and `conan/package` on pxr-arch. It
-uploads nothing. The
+against pxr-arch (no Python) and pxr-tf (Python bindings) on Linux, macOS
+and Windows, which covers every path they take (`required` builds the tests
+as `optional` does), the wheel workflow against pxr-arch (both wheels) and
+pxr-tf, and `conan/package` on pxr-arch. It uploads nothing. The
 upload is exercised by a TestPyPI release of pxr-arch, which also shows that
 trusted publishing works through `pypi/upload`.
 
