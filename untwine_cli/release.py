@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from . import UntwineError, github, gitutil, manifest, report, state, verify
+from . import UntwineError, github, gitutil, manifest, report, state, tags, verify
 from .manifest import Manifest
 
 Confirm = Callable[[list[str]], bool]
@@ -114,7 +114,7 @@ def promote_problem(m: Manifest, tag: str, repo: manifest.Repo) -> str | None:
             return f"origin/{branch} moved since this release started"
         if gitutil.rev(clone, f"refs/heads/{branch}") != recorded:
             return f"local {branch} has commits that are not in the recorded tip; push or drop them first"
-    return None
+    return tags.tag_problem(m, repo.name, gitutil.rev(clone, state.sync_branch(tag)))
 
 
 def _promote_one(m: Manifest, tag: str, repo: manifest.Repo) -> None:
@@ -124,9 +124,11 @@ def _promote_one(m: Manifest, tag: str, repo: manifest.Repo) -> None:
     snapshot = m.state_dir / "releases" / tag
     snapshot.mkdir(parents=True, exist_ok=True)
     (snapshot / f"{repo.name}.md").write_text(report.detail(report.collect(m, tag, repo.name), m, tag) + "\n")
+    # The release tag goes out with main, so every promoted tip is tagged before anything is published.
+    lease, tag_ref = tags.tag_refspecs(m, repo.name, tip)
     gitutil.run(clone, "push", "--quiet", "--atomic",
-                f"--force-with-lease=refs/heads/main:{old_main}", f"--force-with-lease=refs/heads/open-usd:{old_usd}",
-                "origin", f"{tip}:refs/heads/main", f"{usd}:refs/heads/open-usd")
+                f"--force-with-lease=refs/heads/main:{old_main}", f"--force-with-lease=refs/heads/open-usd:{old_usd}", lease,
+                "origin", f"{tip}:refs/heads/main", f"{usd}:refs/heads/open-usd", tag_ref)
     gitutil.run(clone, "update-ref", state.ref(tag, "promoted-open-usd"), usd)
     gitutil.run(clone, "update-ref", state.ref(tag, "promoted"), tip)
 
@@ -191,8 +193,10 @@ def promote(m: Manifest, tag: str, name: str, *, confirm: Confirm, out: Callable
     if problem:
         out(f"skip {repo.name}: {problem}")
         return False
-    lines = [f"{github.slug(m, repo.name)}: main -> {gitutil.rev(clone, state.sync_branch(tag))[:12]}, "
-             f"open-usd -> {gitutil.rev(clone, state.sync_open_usd(tag))[:12]} (force-with-lease on the recorded tips)"]
+    tip = gitutil.rev(clone, state.sync_branch(tag))
+    lines = [f"{github.slug(m, repo.name)}: main -> {tip[:12]}, "
+             f"open-usd -> {gitutil.rev(clone, state.sync_open_usd(tag))[:12]}, "
+             f"{tags.tag_name(clone, tip)} -> {tip[:12]} (force-with-lease on the recorded tips)"]
     if not confirm(lines):
         return False
     _promote_one(m, tag, repo)

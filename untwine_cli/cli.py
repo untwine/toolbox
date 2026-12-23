@@ -198,6 +198,36 @@ def _promote_run(m: Manifest, args: argparse.Namespace) -> int:
 COMMANDS.append(("promote", "move one repository's main and open-usd to its sync branches", _promote_args, _promote_run))
 
 
+def _tag_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("repo")
+
+
+def _tag_run(m: Manifest, args: argparse.Namespace) -> int:
+    from . import tags
+    tag = tags.tag_main(m, args.repo, confirm=confirm)
+    print(f"tagged: {tag or 'nothing'}")
+    return 0
+
+
+COMMANDS.append(("tag", "tag the tip of a repository's main with its release tag, before publishing it",
+                 _tag_args, _tag_run))
+
+
+def _announce_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("repo")
+
+
+def _announce_run(m: Manifest, args: argparse.Namespace) -> int:
+    from . import tags
+    done = tags.announce(m, args.repo, confirm=confirm)
+    print(f"announced: {args.repo if done else 'nothing'}")
+    return 0
+
+
+COMMANDS.append(("announce", "create the GitHub Release of a repository's published release tag",
+                 _announce_args, _announce_run))
+
+
 def _add_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("lib", help="library name, for example pcp")
     p.add_argument("--upstream", help="subtree path in OpenUSD, when it cannot be located automatically")

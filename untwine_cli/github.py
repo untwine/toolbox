@@ -80,3 +80,23 @@ def configure_repo(repo_slug: str, description: str, topics: list[str], reviewer
 def repo_url(repo_slug: str) -> str | None:
     proc = _gh(["repo", "view", repo_slug, "--json", "sshUrl", "--jq", ".sshUrl"])
     return proc.stdout.strip() or None if proc.returncode == 0 else None
+
+
+def release(repo_slug: str, tag: str) -> dict | None:
+    """The published GitHub Release of `tag`, or None if it has none."""
+    proc = _gh(["api", f"repos/{repo_slug}/releases/tags/{tag}"])
+    if proc.returncode != 0:
+        if "HTTP 404" in proc.stderr:
+            return None
+        raise GitHubError(f"cannot read the {tag} release of {repo_slug}: {proc.stderr.strip()}")
+    return json.loads(proc.stdout)
+
+
+def create_release(repo_slug: str, tag: str, body: str) -> None:
+    # "legacy" picks Latest by version, so a fix for an older version does not take it.
+    data = {"tag_name": tag, "name": tag, "body": body, "make_latest": "legacy"}
+    _call(["api", "-X", "POST", f"repos/{repo_slug}/releases", "--input", "-"], json.dumps(data))
+
+
+def update_release(repo_slug: str, release_id: int, body: str) -> None:
+    _call(["api", "-X", "PATCH", f"repos/{repo_slug}/releases/{release_id}", "--input", "-"], json.dumps({"body": body}))

@@ -21,6 +21,7 @@ class FakeGh:
         self.check_state = "pass"
         self.settings: dict[str, dict] = {}
         self.environments: dict[str, dict] = {}
+        self.releases: dict[tuple[str, str], dict] = {}
 
     def _head(self, repo: str, branch: str) -> str | None:
         out = sh_git(self.origins[repo], "for-each-ref", "--format=%(objectname)", f"refs/heads/{branch}")
@@ -66,6 +67,19 @@ class FakeGh:
             if existing == "error":
                 return subprocess.CompletedProcess(["gh", *args], 1, "", "gh: Bad credentials (HTTP 401)")
             return _done(args, json.dumps(existing))
+        if args[0] == "api" and "/releases/tags/" in args[1]:
+            slug, tag = "/".join(args[1].split("/")[1:3]), args[1].rsplit("/", 1)[1]
+            if (slug, tag) not in self.releases:
+                return subprocess.CompletedProcess(["gh", *args], 1, "", "gh: Not Found (HTTP 404)")
+            return _done(args, json.dumps(self.releases[slug, tag]))
+        if args[:3] == ["api", "-X", "POST"] and args[3].endswith("/releases"):
+            slug, body = "/".join(args[3].split("/")[1:3]), json.loads(input)
+            self.releases[slug, body["tag_name"]] = {"id": len(self.releases) + 1, **body}
+            return _done(args, "{}")
+        if args[:3] == ["api", "-X", "PATCH"] and "/releases/" in args[3]:
+            release_id = int(args[3].rsplit("/", 1)[1])
+            next(r for r in self.releases.values() if r["id"] == release_id)["body"] = json.loads(input)["body"]
+            return _done(args, "{}")
         if args[:3] == ["api", "-X", "PUT"]:
             _, owner, name, kind, *rest = args[3].split("/")
             body = json.loads(input or "{}")

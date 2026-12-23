@@ -564,12 +564,13 @@ identical to `untwine_cli/shared/` and `add` writes into new repositories:
   fails the build job, so nothing is uploaded. On Linux, `$ORIGIN` only
   covers a library's direct dependencies, so release level by level: a
   level's check fails until the levels below it carry the fix on PyPI.
-* `.github/actions/release-tag/action.yml` runs after every PyPI,
-  TestPyPI and Conan upload. It tags the released commit `v<PyPI version>`
-  and lists what was published in that tag's GitHub Release, with the
-  OpenUSD tag and the commits on top of `open-usd`. If the tag already
-  names another commit, the job fails: a version is never reused for
-  different source.
+* Every published commit carries the annotated tag `v<PyPI version>`,
+  created by `promote` or `untwine tag` before anything is published. The
+  release workflows' first job fails unless that tag names the commit being
+  built, on TestPyPI, PyPI and Conan alike. `untwine announce` then creates
+  the tag's GitHub Release, listing what PyPI and Cloudsmith hold for it,
+  with the OpenUSD tag and the commits on top of `open-usd`. No workflow
+  writes to a repository.
 
 Both `pyproject` files also declare `license = "LicenseRef-TOST-1.0"`
 (pxr-tbb keeps oneTBB's `Apache-2.0`), `requires-python = ">=3.9"`, the
@@ -584,14 +585,15 @@ published. A dormant or preventive fix still belongs in its owning commit.
 
 When the published version is actually broken:
 
-1. PyPI never replaces the file of a published version, and a release tag
-   never moves, so any re-release of different source, Conan-only
-   included, needs a new version. Bump the patch
+1. TestPyPI and PyPI never accept the same version twice, so a re-release
+   of different source to either needs a new version. Bump the patch
    segment: `26.11.1` -> `26.11.2`, `26.11` -> `26.11.1`. pxr-tbb, versioned
    after oneTBB, appends a trailing segment instead: `2023.1.0` ->
-   `2023.1.0.1`. Bump `pyproject-dev.toml` too when the fix touches compiled
-   code: the `-dev` wheel bundles its own copy of the library, so it ships
-   the bug as well. Release both wheels to TestPyPI and PyPI.
+   `2023.1.0.1`. A Conan-only fix of a version not yet on either index keeps
+   its version: Cloudsmith adds a recipe revision. Bump `pyproject-dev.toml`
+   too when the fix touches compiled code: the `-dev` wheel bundles its own
+   copy of the library, so it ships the bug as well. Release both wheels to
+   TestPyPI and PyPI.
 2. Check every sibling for a pin on the fixed package. A wildcard on the
    changed segment (`pxr-tbb-dev==2023.1.0.*`) already accepts the bump; an
    exact pin must be updated alongside the fix.
@@ -599,7 +601,16 @@ When the published version is actually broken:
    other change: a configuration fix and the bump both go into
    `Add minimal release configuration.`. A republish never gets a commit of
    its own; push the rewritten branch with `--force-with-lease`.
-4. The next sync drops the patch bump: package versions return to the
+4. Tag the pushed tip with `untwine tag <repo>` before publishing: the
+   release workflows refuse a commit that `v<version>` does not name. The
+   tag follows a rewritten tip until the version is on TestPyPI or PyPI, or
+   its GitHub Release is announced; after that, bump the version instead.
+   `promote` tags each promoted tip itself.
+5. Once every publication is done, announce it with `untwine announce
+   <repo>`: it lists what PyPI and Cloudsmith hold for the tagged commit,
+   then creates its GitHub Release. Announcing again after a late
+   publication updates the list without notifying watchers again.
+6. The next sync drops the patch bump: package versions return to the
    OpenUSD release (`26.8.1` -> `26.11`). Upstream hotfix tags (`v26.11.1`)
    never reach package versions, since CMake keeps reporting `0.26.11`; only
    the README cites the full tag.
